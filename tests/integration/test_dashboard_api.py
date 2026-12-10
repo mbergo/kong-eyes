@@ -57,6 +57,26 @@ def test_overview_says_in_plain_words_what_each_guardrail_did(traffic):
     assert o["plain"][0].startswith("In the last 60 seconds") and first["name"] in " ".join(o["plain"]) and "may not have been checked" in " ".join(o["plain"])
 
 
+def test_every_guardrail_has_a_decision_for_every_request_it_saw(traffic):
+    """guardrail-observer-verdicts: the stand-ins announce most decisions themselves; when one waits for its time
+    limit and says nothing, the decision is read from where the request went. Nothing is left without one."""
+    o = get(f"/api/overview?window_s=60&route={ROUTE}")
+    first, second = o["guardrails"]
+    for g in (first, second):
+        assert sum(g["decisions"].values()) >= g["reached"] * 0.95 and g["no_decision"] == 0, g
+        assert g["decisions"].get("deny", 0) == g["stopped"], g
+    assert second["decided_from"].get("position", 0) >= second["fail_open"] > 0       # the silent, slow ones
+    assert first["decided_from"].get("guardrail", 0) > 0
+    rows = get(f"/api/requests?limit=200&route={ROUTE}")["requests"]
+    stopped = [r for r in rows if r["result"].startswith("stopped")]
+    assert stopped and all(any(d["verdict"] == "deny" for d in r["decisions"]) for r in stopped)
+    waited = [r for r in rows if r["result"].startswith("waited")]
+    assert waited and all(any(d["suspected_fail_open"] and d["source"] == "position" for d in r["decisions"]) for r in waited)
+    page = get("/dashboard", raw=True)
+    assert "What each guardrail did" in page and "Decisions recorded" in page
+    assert "go_live_guardrail_decisions{" in get("/metrics", raw=True)
+
+
 def test_timeseries_and_request_list_come_from_the_collector_store(traffic):
     ts = get(f"/api/timeseries?window_s=60&buckets=30&route={ROUTE}")
     names = [o["name"] for o in ts["outcomes"]]

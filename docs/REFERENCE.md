@@ -94,6 +94,7 @@ Kong only ever learns the evaluator endpoint + ingest token. Destination credent
 ```
 kong/plugins/guardrail-observer/        handler.lua schema.lua trace.lua adapters.lua runner_auth.lua   (PRIORITY 790)
 kong/plugins/guardrail-observer-tail/   post-transform capture point                                   (PRIORITY 5)
+kong/plugins/guardrail-observer-verdicts/  one record per guardrail per request, from position (docs/verdicts.md)  (PRIORITY 4)
 kong/plugins/fixture-{input,output}-guard/  synthetic guardrails for evaluator validation (775 / 760)
 kong/Dockerfile, kong/*.rockspec, kong/declarative/kong.yml (+ kong.kimi.fragment.yml)
 evaluator/            FastAPI + SQLite: ingest, join, adjudicate, /metrics, Splunk HEC + OTLP exporters, tests

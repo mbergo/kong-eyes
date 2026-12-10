@@ -8,6 +8,7 @@ Every verdict in a `kong_observation` is produced by an adapter and carries `ada
 |---|---|---|---|---|
 | `ai-prompt-guard@1` | bundled `ai-prompt-guard` | input | internal ctx: `ai_executed_filters["guard-prompt"]`, `ai_namespaced_ctx["guard-prompt"].guarded`; deny = executed ∧ ¬guarded ∧ exit 400 attributed to the plugin (request-debug trace, high) or no later AI filter (medium); 500 = `error` | 3.10.0 source, 3.10.0.19 runtime |
 | `ctx-events@1` | any plugin that appends to `ngx.ctx.guardrail_events` (fixtures, your own guardrails) | input/output | explicit records written by the guardrail itself; no inference | contract defined here |
+| `trail-position@1` | any guardrail listed in `guardrail-observer-verdicts` (vendor plugins that announce nothing) | input/output | where the request went on the probe trail: passed the marker below (allow), stopped alone in its gap (deny, 5xx = error), body changed across it (detect/transform). See [verdicts.md](verdicts.md) | 3.10.0.19 runtime, `scripts/verify-verdicts.sh` |
 | `response-header@1` | vendors that stamp `X-Guardrail-Verdict` (configurable) | from header | `allow|deny|detect|error[;stage=…;action=…]` | contract defined here |
 | *(none)* | `ai-semantic-prompt-guard`, `ai-azure-content-safety`, `ai-sanitizer`, `ai-custom-guardrail` | — | reported as `verdict=unknown, supported=false` when configured on the route | not verified (license-gated / not in 3.10 OSS) |
 
@@ -36,6 +37,10 @@ include prompt or response text; one event per stage per decision (the evaluator
 for a (guardrail, stage)).
 
 ## Adding an adapter for an enterprise/vendor guardrail
+
+Start with `guardrail-observer-verdicts` ([verdicts.md](verdicts.md)): it needs no knowledge of the vendor
+and gives allow/deny/error per request from position alone. Add a dedicated adapter when the vendor
+exposes its own decision and you want that instead of the position.
 
 1. Find where the plugin exposes its decision: a `kong.log.set_serialize_value` key (preferred — read it
    from the exported event in the evaluator, not in Lua), a response header, or internal ctx.

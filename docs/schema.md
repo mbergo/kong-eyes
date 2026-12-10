@@ -34,6 +34,12 @@ Three event types, all JSON, all carrying `event_id` (stable, dedup key) and `sc
 | `guardrails_configured[]` | known guardrail plugins on the route: name, enabled, priority, config hash |
 | `thresholds.guardrail_timeouts_ms` | per-guardrail timeout used by the fail-open check |
 
+### Added with guardrail-observer-verdicts
+
+`guardrails[]` may carry records with `adapter: "trail-position@1"`, `provenance: "probe-trail"` and
+`evidence` `{priority, from, to, ms, shared_with[], suspected_fail_open, timeout_ms, bytes_delta, candidates[],
+stopped_in[], block_reason{}, block_headers{}, bytes_before, bytes_after, compared}` (see `docs/verdicts.md`).
+
 ## `findings` — produced by `POST /passive/translate`
 
 `{event_id, ts, provider, headline, findings[{title, severity, guardrail, route, observed, could_mean, next_check, based_on[], status: "investigate"}]}`

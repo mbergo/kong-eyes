@@ -183,3 +183,32 @@ def test_prune_drops_old_ordinary_traffic_and_keeps_labelled_runs(tmp_path):
     n = st.prune(24)
     assert n["observations"] == 1 and n["outbox_sent"] == 1
     assert {r["event_id"] for r in st.q("SELECT event_id FROM kong_observations")} == {"new", "old-run"}
+
+
+def test_decisions_per_guardrail_and_where_they_come_from():
+    own = {"guardrail": "g1", "stage": "input", "verdict": "allow", "adapter": "ctx-events@1"}
+    pos_allow = {"guardrail": "g2", "stage": "input", "verdict": "allow", "adapter": "trail-position@1", "confidence": "high"}
+    pos_slow = {"guardrail": "g2", "stage": "input", "verdict": "allow", "adapter": "trail-position@1", "confidence": "low",
+                "evidence": {"suspected_fail_open": True}}
+    pos_deny = {"guardrail": "g2", "stage": "input", "verdict": "deny", "adapter": "trail-position@1", "enforced_by": "g2",
+                "evidence": {"block_reason": {"category": "jailbreak"}}}
+    both = {"g1": True, "g2": True}
+    evs = ([obs(t=i, verdicts=[own, pos_allow], guardrails=both) for i in range(5)]
+           + [obs(t=10, verdicts=[own, pos_slow], guardrails=both)]
+           + [obs(t=20 + i, status=403, source="exit", blocker="g2", verdicts=[own, pos_deny], guardrails=both) for i in range(2)])
+    s = passive.summarize(evs)
+    g1, g2 = s["guardrails"]["g1"], s["guardrails"]["g2"]
+    assert g1["decisions"] == {"allow": 8} and g1["decided_from"] == {"guardrail": 8}
+    assert g2["decisions"] == {"allow": 6, "deny": 2} and g2["decided_from"] == {"position": 8}
+    assert g2["block_reasons"] == [("category=jailbreak", 2)]
+    assert g2["no_verdict"] == 0 and g2["detected_not_enforced"] == 0
+    d = {x["guardrail"]: x for x in passive.decisions(evs[5])}
+    assert d["g2"]["suspected_fail_open"] is True and d["g2"]["source"] == "position" and d["g1"]["source"] == "guardrail"
+
+
+def test_decisions_take_the_latest_record_per_stage():
+    recs = [{"guardrail": "g1", "stage": "output", "verdict": "allow", "adapter": "ctx-events@1"},
+            {"guardrail": "g1", "stage": "output", "verdict": "deny", "adapter": "ctx-events@1"},
+            {"guardrail": "g1", "stage": "input", "verdict": "allow", "adapter": "ai-prompt-guard@1"}]
+    d = sorted(passive.decisions({"guardrails": recs}), key=lambda x: x["stage"])
+    assert [(x["stage"], x["verdict"], x["source"]) for x in d] == [("input", "allow", "ai-prompt-guard"), ("output", "deny", "guardrail")]

@@ -25,7 +25,7 @@ into the container and set `KONG_LUA_PACKAGE_PATH=/opt/kong-plugins/?.lua;;` ins
 
 Add to the Kong container environment, **preserving what is already there**:
 ```
-KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail     # append to your existing list
+KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts     # append to your existing list
 KONG_REQUEST_DEBUG=on                                                # default on; keep it
 KONG_REQUEST_DEBUG_TOKEN=<secret from Secrets Manager>               # lets the runner request a phase trace
 ```

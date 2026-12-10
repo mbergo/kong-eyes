@@ -44,7 +44,13 @@ names=$(printf 'gro-probe-%s,' "${PROBES[@]}"); names=${names%,}
 echo "probes written: ${PROBES[*]}"
 for w in "${WARN[@]:-}"; do [[ -n "$w" ]] && echo "note: $w"; done
 echo
-echo "KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail,$names"
+echo "KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts,$names"
 echo
 echo "route plugins (add next to guardrail-observer and guardrail-observer-tail):"
 for p in "${PROBES[@]}"; do echo "          - name: gro-probe-$p"; done
+echo
+echo "for an allow/deny record per guardrail on every request, also add (docs/verdicts.md):"
+echo "          - name: guardrail-observer-verdicts"
+echo "            config:"
+echo "              guardrails:"
+tr ',' '\n' <<<"$SPEC" | awk -F: '$1 !~ /^ai-proxy/ && $1 != "ai-prompt-guard" { printf "                - { name: %s, stage: %s }\n", $1, ($2 > 770 ? "input" : "output") }'

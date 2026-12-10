@@ -146,15 +146,16 @@ function _M.ctx_events(ctx)
     if type(ev) == "table" then
       out[#out + 1] = {
         guardrail = ev.guardrail or "unknown-guardrail",
-        adapter = "ctx-events@1",
+        adapter = ev.adapter or "ctx-events@1",   -- guardrail-observer-verdicts announces "trail-position@1"
         stage = ev.stage or "unknown",
         verdict = ev.verdict or "unknown",
         mode = ev.mode,
         action = ev.action,
         enforced_by = ev.enforced_by or ev.guardrail,
         status = ev.status,
-        provenance = "ctx-events",
+        provenance = ev.provenance or "ctx-events",
         supported = true,
+        confidence = ev.confidence,
         reason = ev.reason,
         ts_ms = ev.ts_ms,
         seq = i,

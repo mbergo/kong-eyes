@@ -3,7 +3,7 @@ image:
   repository: <account>.dkr.ecr.<region>.amazonaws.com/kong-guardrail-observer
   tag: "3.10.0.19-go0.1.0"
 env:
-  plugins: bundled,guardrail-observer,guardrail-observer-tail
+  plugins: bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts
   request_debug: "on"
   request_debug_token:
     valueFrom:
@@ -15,5 +15,8 @@ env:
 #       pluginName: guardrail-observer
 #     - name: guardrail-observer-tail
 #       pluginName: guardrail-observer-tail
+#     - name: guardrail-observer-verdicts
+#       pluginName: guardrail-observer-verdicts
+# kubectl create configmap guardrail-observer-verdicts --from-file=kong/plugins/guardrail-observer-verdicts/
 # kubectl create configmap guardrail-observer --from-file=kong/plugins/guardrail-observer/
 # kubectl create configmap guardrail-observer-tail --from-file=kong/plugins/guardrail-observer-tail/

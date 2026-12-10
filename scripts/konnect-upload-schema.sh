@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${KONNECT_TOKEN:?}"; : "${KONNECT_CP_ID:?}"; API="${KONNECT_API:-https://us.api.konghq.com}"
-for p in guardrail-observer guardrail-observer-tail; do
+for p in guardrail-observer guardrail-observer-tail guardrail-observer-verdicts; do
   BODY=$(python3 -c 'import json,sys; print(json.dumps({"lua_schema": open(sys.argv[1]).read()}))' "kong/plugins/$p/schema.lua")
   code=$(curl -sS -o /tmp/konnect-$p.json -w '%{http_code}' -X POST "$API/v2/control-planes/$KONNECT_CP_ID/core-entities/plugin-schemas" \
         -H "Authorization: Bearer $KONNECT_TOKEN" -H 'Content-Type: application/json' -d "$BODY")

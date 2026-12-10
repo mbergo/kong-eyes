@@ -129,6 +129,7 @@ class PassiveCollector:
         nov = GaugeMetricFamily("go_live_guardrail_no_verdict", "Ran without recording a decision", labels=G)
         err = GaugeMetricFamily("go_live_guardrail_errors", "Guardrail reported an error", labels=G)
         dne = GaugeMetricFamily("go_live_guardrail_detected_not_enforced", "Flagged but still served", labels=G)
+        dec = GaugeMetricFamily("go_live_guardrail_decisions", "What the guardrail did with each request (allow, deny, error, detect, not_run, unknown)", labels=G + ["verdict"])
         rw = GaugeMetricFamily("go_live_guardrail_rewrites", "Requests whose body changed across the guardrail", labels=G + ["side"])
         ab = GaugeMetricFamily("go_live_after_block", "What callers did after a block", labels=G + ["outcome"])
         cov = GaugeMetricFamily("go_live_coverage_findings", "Coverage findings", labels=R + ["kind"])
@@ -158,6 +159,8 @@ class PassiveCollector:
                     lat.add_metric([name, q], g["latency_ms"][q])
             fo.add_metric([name], g["fail_open_suspects"]); nov.add_metric([name], g["no_verdict"])
             err.add_metric([name], g["errors"]); dne.add_metric([name], g["detected_not_enforced"])
+            for verdict, count in (g.get("decisions") or {}).items():
+                dec.add_metric([name, verdict], count)
             rw.add_metric([name, "request"], g["request_rewrites"]); rw.add_metric([name, "response"], g["response_rewrites"])
         for name, a in s["after_block"].items():
             for k in ("blocks", "followed_by_retry", "retry_blocked_again", "retry_got_through", "retry_changed_body"):
@@ -181,7 +184,7 @@ class PassiveCollector:
         for q in ("p50", "p95", "p99"):
             if t["time_to_first_chunk_ms"] and t["time_to_first_chunk_ms"][q] is not None:
                 ttfc.add_metric([q], t["time_to_first_chunk_ms"][q])
-        for m in (req, rblk, share, chain, gen, reached, blk, inl, rate, lat, fo, nov, err, dne, rw, ab, cov, sig, drift, tok, misc, ttfc):
+        for m in (req, rblk, share, chain, gen, reached, blk, inl, rate, lat, fo, nov, err, dne, dec, rw, ab, cov, sig, drift, tok, misc, ttfc):
             yield m
 
 

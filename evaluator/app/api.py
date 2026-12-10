@@ -77,6 +77,7 @@ def overview(window_s: float = 300, route: str | None = None):
         guards.append({"name": name, "label": shown.get(name, name), "reached": reached, "stopped": stopped, "stopped_share": _pct(stopped, reached),
                        "time_ms": {"median": lat.get("p50"), "p95": lat.get("p95"), "max": lat.get("max")}, "timeout_ms": g.get("timeout_ms"),
                        "fail_open": g.get("fail_open_suspects") or 0, "no_decision": g.get("no_verdict") or 0,
+                       "decisions": g.get("decisions") or {}, "decided_from": g.get("decided_from") or {}, "reasons": g.get("block_reasons") or [],
                        "flagged_but_served": g.get("detected_not_enforced") or 0,
                        "rewrites": (g.get("request_rewrites") or 0) + (g.get("response_rewrites") or 0) + (g.get("enforced_inline") or 0),
                        "retries_after_stop": ab.get("followed_by_retry") or 0, "retries_got_through": ab.get("retry_got_through") or 0,
@@ -160,7 +161,8 @@ def requests(limit: int = 100, route: str | None = None, result: str | None = No
         c = g.get("consumer") or {}
         out.append({"at_ms": g.get("started_at_ms"), "status": (g.get("response") or {}).get("status"), "result": labels.text(a["result"]), "stopped_by": labels.text(a["stopped_by"]),
                     "total_ms": g.get("duration_ms"), "steps": labels.deep(a["steps"]), "route": (g.get("route") or {}).get("name"),
-                    "caller": c.get("username") if isinstance(c, dict) else None, "prompt": prompt, "id": g.get("request_id")})
+                    "caller": c.get("username") if isinstance(c, dict) else None, "prompt": prompt, "id": g.get("request_id"),
+                    "decisions": [dict(d, label=labels.text(d["guardrail"])) for d in passive.decisions(g)]})
     return {"requests": out, "prompts_on": PROMPT_CHARS > 0}
 
 

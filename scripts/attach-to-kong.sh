@@ -17,12 +17,14 @@
 # destination), enable anything globally, or change existing guardrail plugins.
 # Prerequisite: the plugin files are installed on EVERY data plane image and KONG_PLUGINS lists
 # guardrail-observer (and guardrail-observer-tail). This script verifies that via /.
+# When guardrail-observer-verdicts is loaded too and --guardrails is given, it is attached as well, so
+# every listed guardrail gets an explicit allow/deny/error record per request (docs/verdicts.md).
 set -euo pipefail
 ROUTE=""; APPLY=0; GUARDS=""; TIMEOUTS=""; ENVIRONMENT="${ENVIRONMENT:-prod}"; POLICY_VERSION="${POLICY_VERSION:-}"; CAPTURE="${CAPTURE_BODY_MODE:-hash}"
 while [[ $# -gt 0 ]]; do case "$1" in
   --route) ROUTE="$2"; shift 2;; --guardrails) GUARDS="$2"; shift 2;; --timeouts) TIMEOUTS="$2"; shift 2;; --apply) APPLY=1; shift;; --environment) ENVIRONMENT="$2"; shift 2;;
   --policy-version) POLICY_VERSION="$2"; shift 2;; --capture) CAPTURE="$2"; shift 2;;
-  -h|--help) sed -n '2,21p' "$0"; exit 0;; *) echo "unknown arg $1" >&2; exit 2;; esac; done
+  -h|--help) sed -n '2,23p' "$0"; exit 0;; *) echo "unknown arg $1" >&2; exit 2;; esac; done
 : "${KONG_ADMIN_URL:?set KONG_ADMIN_URL}"; : "${EVALUATOR_INGEST_URL:?set EVALUATOR_INGEST_URL (http(s)://host/ingest/kong)}"
 : "${INGEST_TOKEN:?set INGEST_TOKEN}"; : "${RUNNER_SECRET:?set RUNNER_SECRET}"; [[ -n "$ROUTE" ]] || { echo "--route required" >&2; exit 2; }
 AUTH=(); [[ -n "${KONG_ADMIN_TOKEN:-}" ]] && AUTH=(-H "Kong-Admin-Token: $KONG_ADMIN_TOKEN")
@@ -36,6 +38,7 @@ echo "$INFO" | python3 -c 'import sys,json; d=json.load(sys.stdin); c=d["configu
 echo "$INFO" | j 'import sys; v=d["version"].split("."); sys.exit(0 if (int(v[0]),int(v[1]))==(3,10) else 1)' && ok "Kong 3.10.x: internal-ctx adapters verified for this line" || note "not 3.10.x: observer runs, but ai-prompt-guard ctx adapter will report unknown until re-verified (docs/adapters.md)"
 echo "$INFO" | j 'import sys; sys.exit(0 if "guardrail-observer" in d["plugins"]["available_on_server"] else 1)' && ok "guardrail-observer loaded (KONG_PLUGINS)" || bad "guardrail-observer NOT in plugins.available_on_server: install the plugin files on every node and add it to KONG_PLUGINS first (see README > Install on an existing Kong)"
 echo "$INFO" | j 'import sys; sys.exit(0 if "guardrail-observer-tail" in d["plugins"]["available_on_server"] else 1)' && TAIL=1 && ok "guardrail-observer-tail loaded" || { TAIL=0; note "guardrail-observer-tail not loaded: post-transform snapshot will be missing (optional)"; }
+echo "$INFO" | j 'import sys; sys.exit(0 if "guardrail-observer-verdicts" in d["plugins"]["available_on_server"] else 1)' && VERD=1 && ok "guardrail-observer-verdicts loaded" || { VERD=0; note "guardrail-observer-verdicts not loaded: guardrails that do not announce their decision stay 'unknown' (optional, docs/verdicts.md)"; }
 echo "$INFO" | j 'import sys; sys.exit(0 if d["configuration"].get("request_debug", True) else 1)' && ok "request_debug enabled (phase trace available to the runner with the token)" || note "request_debug off: exit attribution falls back to the AI filter chain"
 echo "$INFO" | j 'import sys; sys.exit(0 if d["configuration"].get("role","traditional")!="control_plane" else 1)' || note "this is a CONTROL PLANE: the plugin must also be installed on every data plane image"
 
@@ -95,6 +98,21 @@ print(json.dumps({'name':'guardrail-observer','instance_name':'guardrail-observe
  'guardrail_plugins':[e.split(':')[0] for e in sys.argv[6].split(',') if e.strip() and e.split(':')[0]!='ai-proxy'],
  'guardrail_timeouts':({e.split(':')[0]:int(e.split(':')[1]) for e in sys.argv[7].split(',') if e.strip()} or None)}}, indent=2))" "$RID" "$ENVIRONMENT" "$POLICY_VERSION" "$RUNNER_SECRET" "$CAPTURE" "$GUARDS" "$TIMEOUTS")
 TAILP=$(python3 -c "import json,sys; print(json.dumps({'name':'guardrail-observer-tail','instance_name':'guardrail-observer-tail-'+sys.argv[1][:8],'route':{'id':sys.argv[1]},'config':{'capture_body_mode':sys.argv[2]}}, indent=2))" "$RID" "$CAPTURE")
+# one record per guardrail per request. Stage by position: above ai-proxy (770) judges the prompt, below it the answer.
+# ai-proxy is not a guardrail and ai-prompt-guard has its own adapter, so neither is listed.
+VERDP=$(python3 -c "
+import json,sys
+t={e.split(':')[0]:int(e.split(':')[1]) for e in sys.argv[3].split(',') if e.strip()}
+gs=[]
+for e in sys.argv[2].split(','):
+    if not e.strip(): continue
+    n,p=e.split(':')[0],int(e.split(':')[1])
+    if n in ('ai-proxy','ai-proxy-advanced','ai-prompt-guard'): continue
+    g={'name':n,'stage':'input' if p>770 else 'output','priority':p}
+    if n in t: g['timeout_ms']=t[n]
+    gs.append(g)
+print(json.dumps({'name':'guardrail-observer-verdicts','instance_name':'guardrail-observer-verdicts-'+sys.argv[1][:8],'route':{'id':sys.argv[1]},'config':{'guardrails':gs}}, indent=2) if gs else '')" "$RID" "$GUARDS" "$TIMEOUTS")
+[[ $VERD -eq 1 && -n "$VERDP" ]] || VERDP=""
 HL=$(python3 -c "
 import json,sys
 print(json.dumps({'name':'http-log','instance_name':'guardrail-observer-log-'+sys.argv[1][:8],'route':{'id':sys.argv[1]},'config':{
@@ -102,6 +120,7 @@ print(json.dumps({'name':'http-log','instance_name':'guardrail-observer-log-'+sy
  'queue':{'max_batch_size':50,'max_coalescing_delay':1,'max_entries':10000,'max_retry_time':120,'initial_retry_delay':0.5,'max_retry_delay':10}}}, indent=2))" "$RID" "$INGEST_WITH_AUTH")
 echo "$OBS" | sed "s|$RUNNER_SECRET|<RUNNER_SECRET>|"; [[ $TAIL -eq 1 ]] && echo "$TAILP"
 for pn in $PROBES; do echo "{ \"name\": \"$pn\", \"instance_name\": \"$pn-${RID:0:8}\", \"route\": { \"id\": \"$RID\" } }"; done
+[[ -n "$VERDP" ]] && echo "$VERDP"
 [[ "$HAS_ROUTE_HTTPLOG" == 1 ]] && note "skipping http-log payload (route already has one)" || echo "$HL" | sed "s|$INGEST_TOKEN|<INGEST_TOKEN>|"
 echo "  (production tip: replace secret literals with vault references, e.g. {vault://aws/guardrail-observer/runner-secret} and {vault://env/go-ingest-endpoint})"
 
@@ -111,6 +130,7 @@ put() { local name="$1" body="$2"; api -X PUT "$KONG_ADMIN_URL/plugins/$name" -H
 put "guardrail-observer-${RID:0:8}" "$OBS"
 [[ $TAIL -eq 1 ]] && put "guardrail-observer-tail-${RID:0:8}" "$TAILP"
 for pn in $PROBES; do put "$pn-${RID:0:8}" "{\"name\":\"$pn\",\"instance_name\":\"$pn-${RID:0:8}\",\"route\":{\"id\":\"$RID\"}}"; done
+[[ -n "$VERDP" ]] && put "guardrail-observer-verdicts-${RID:0:8}" "$VERDP"
 [[ "$HAS_ROUTE_HTTPLOG" == 1 ]] || put "guardrail-observer-log-${RID:0:8}" "$HL"
 ok "attached. Rollback: scripts/rollback.sh --route $ROUTE"
 echo "  next: run the suite against this route with KONG_URL=<proxy url> and verify evidence in the evaluator (/doctor?route=$ROUTE)"

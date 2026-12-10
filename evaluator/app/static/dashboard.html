@@ -244,6 +244,16 @@ function reading(g, i, gs) {
   if (!notes.length) notes.push(g.reached < 20 ? "Too few requests yet to say anything." : "No sign of over-flagging or under-flagging in this window.");
   return { tags: (over ? ["over-flagging?"] : []).concat(under ? ["under-flagging?"] : []), notes: notes };
 }
+var DID = { allow: "let through", deny: "stopped", detect: "flagged or altered", error: "failed", not_run: "not reached", unknown: "no decision known" };
+function decided(g) {      // what the guardrail did, request by request, and where that knowledge comes from
+  var d = g.decisions || {}, parts = [];
+  ["allow", "deny", "detect", "error", "not_run", "unknown"].forEach(function (k) { if (d[k]) parts.push(n(d[k]) + " " + DID[k]); });
+  if (!parts.length) return "";
+  var from = g.decided_from || {}, s = "Decisions recorded: " + parts.join(", ") + ".";
+  if (from.position) s += (from.guardrail ? " " + n(from.position) + " of them were" : " They were") + " read from where the request went, because the guardrail did not say.";
+  if ((g.reasons || []).length) s += " Reasons it gave when it stopped a request: " + g.reasons.map(function (r) { return r[0] + " (" + n(r[1]) + ")"; }).join(", ") + ".";
+  return s;
+}
 function rename(g, cell) {
   st.editing = true; cell.textContent = "";
   var f = document.createElement("form"), inp = document.createElement("input"), ok = h("button", "rename", "Save"), no = h("button", "rename", "Cancel");
@@ -270,7 +280,7 @@ function guards(o) {
     tc.appendChild(h("div", "lbl", "slowest 5%: " + ms(tm.p95) + (tm.max != null && tm.max > 2 * (tm.p95 || 0) + 5 ? ", longest " + ms(tm.max) : "") + (g.timeout_ms ? ", limit " + ms(g.timeout_ms) : ""))); row.appendChild(tc);
     row.appendChild(h("div", "", n(g.fail_open)));
     var tg = h("div", "tags"); (rd.tags.length ? rd.tags : ["nothing stands out"]).forEach(function (t) { tg.appendChild(h("span", "tag" + (rd.tags.length ? " warn" : ""), t)); }); row.appendChild(tg);
-    item.appendChild(row); item.appendChild(h("div", "why", rd.notes.join(" "))); box.appendChild(item);
+    item.appendChild(row); item.appendChild(h("div", "why", rd.notes.join(" "))); var dc = decided(g); if (dc) item.appendChild(h("div", "why", dc)); box.appendChild(item);
   });
 }
 var KIND = { suspected_fail_open: "Requests went through unchecked", retry_gets_through: "Stopped callers got through on a retry", high_block_rate: "It stops a large share", slow_guardrail: "A slow guardrail",
@@ -288,12 +298,15 @@ function reqs(d) {
   var box = $("reqs"); box.textContent = "";
   $("reqsub").textContent = d.prompts_on ? "" : "The text of requests is not being collected.";
   if (!d.requests.length) { box.appendChild(h("div", "empty", "No requests match.")); return; }
-  var t = h("table"), hr = h("tr"); ["Time", "What happened", "Took", "Time at each checkpoint", "Caller"].concat(d.prompts_on ? ["What was asked"] : []).forEach(function (x) { hr.appendChild(h("th", "", x)); }); t.appendChild(hr);
+  var t = h("table"), hr = h("tr"); ["Time", "What happened", "Took", "Time at each checkpoint", "What each guardrail did", "Caller"].concat(d.prompts_on ? ["What was asked"] : []).forEach(function (x) { hr.appendChild(h("th", "", x)); }); t.appendChild(hr);
   d.requests.forEach(function (r) { var tr = h("tr"); tr.appendChild(h("td", "t", new Date(r.at_ms).toLocaleTimeString()));
     var kind = r.result === "served" ? "served" : r.result.indexOf("waited") === 0 ? "waited" : r.result.indexOf("stopped") === 0 ? "stopped" : "", w = h("td", "w"), sw = h("i");
     sw.style.background = colorFor(kind || "other", 0); w.appendChild(sw); w.appendChild(document.createTextNode(r.result === "served" ? "Reached the model" : r.result.charAt(0).toUpperCase() + r.result.slice(1))); tr.appendChild(w);
     tr.appendChild(h("td", "num", ms(r.total_ms)));
     var s = h("td", "steps"); (r.steps || []).forEach(function (x, i) { if (i) s.appendChild(document.createTextNode(", ")); s.appendChild(h("b", "", x.plugin)); s.appendChild(document.createTextNode(" " + ms(x.ms) + (x.stopped ? " (stopped here)" : ""))); }); tr.appendChild(s);
+    var dd = h("td", "steps"); (r.decisions || []).forEach(function (x, i) { if (i) dd.appendChild(document.createTextNode(", ")); dd.appendChild(h("b", "", x.label || x.guardrail));
+      var why = Object.keys(x.reasons || {}).map(function (k) { return x.reasons[k]; }).join(", ");
+      dd.appendChild(document.createTextNode(" " + (DID[x.verdict] || x.verdict) + (x.suspected_fail_open ? " after its time limit" : "") + (why ? " (" + why + ")" : ""))); }); tr.appendChild(dd);
     tr.appendChild(h("td", "c", r.caller || "")); if (d.prompts_on) tr.appendChild(h("td", "p", r.prompt || "")); t.appendChild(tr); });
   box.appendChild(t);
 }

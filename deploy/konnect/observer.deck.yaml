@@ -17,6 +17,16 @@ plugins:
     instance_name: guardrail-observer-tail-<route>
     route: <route-name>
     config: { capture_body_mode: hash }
+  # optional: one allow/deny/error record per guardrail per request (docs/verdicts.md). Needs the
+  # gro-probe-<n> plugins around each guardrail (scripts/gen-probes.sh). List both providers; the one that
+  # is switched off on the route produces nothing.
+  - name: guardrail-observer-verdicts
+    instance_name: guardrail-observer-verdicts-<route>
+    route: <route-name>
+    config:
+      guardrails:
+        - { name: <provider-a guardrail plugin>, stage: input, timeout_ms: <its timeout> }
+        - { name: <provider-b guardrail plugin>, stage: input }
   - name: http-log
     instance_name: guardrail-observer-log-<route>
     route: <route-name>

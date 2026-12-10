@@ -29,6 +29,14 @@ if [[ -n "$RP" ]]; then
   [[ "$NAMES" == *http-log* ]] || bad "logger_present" "no http-log on $ROUTE: evidence cannot leave Kong"
 else bad "scope_active" "route $ROUTE not found"; fi
 
+# 2b per-guardrail decisions: is guardrail-observer-verdicts on the route, and are its records arriving?
+if [[ -n "$RP" ]]; then
+  if [[ "$NAMES" == *guardrail-observer-verdicts* ]]; then
+    DEC=$(curl -fsS "$EV/passive/summary?route=$ROUTE&include_runs=true" 2>/dev/null | j 'print(sum(g.get("decided_from",{}).get("position",0) for g in d["guardrails"].values()), sum(g.get("no_verdict",0) for g in d["guardrails"].values()))')
+    ok "decisions_recorded" "guardrail-observer-verdicts on $ROUTE; read from position / still without a decision in the window: ${DEC:-n/a}"
+  else pend "decisions_recorded" "guardrail-observer-verdicts not on $ROUTE: a guardrail that does not announce its decision shows as 'no decision recorded' (docs/verdicts.md)"; fi
+fi
+
 # 3-4 evidence received & labels joined (evaluator view)
 DOC=$(curl -fsS "$EV/doctor?route=$ROUTE" 2>/dev/null)
 if [[ -n "$DOC" ]]; then

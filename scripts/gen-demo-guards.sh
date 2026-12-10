@@ -95,6 +95,11 @@ TIMEOUTS=""; [[ ${#NAMES[@]} -ge 2 ]] && TIMEOUTS="
             config: { capture_body_mode: hash }
 YAML
   for p in $PROBES; do echo "          - name: gro-probe-$p"; done
+  printf '          - name: guardrail-observer-verdicts\n            config:\n              guardrails:\n'
+  for i in "${!NAMES[@]}"; do
+    if [[ $i -eq 1 ]]; then printf '                - { name: %s, stage: input, timeout_ms: 400 }\n' "${NAMES[$i]}"
+    else printf '                - { name: %s, stage: input }\n' "${NAMES[$i]}"; fi
+  done
   for i in "${!NAMES[@]}"; do printf '          - name: %s\n            config: %s\n' "${NAMES[$i]}" "$(guard_cfg "$i")"; done
   cat <<'YAML'
           - name: ai-proxy

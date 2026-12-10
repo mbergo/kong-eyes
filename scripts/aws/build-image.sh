@@ -9,7 +9,7 @@ while [[ $# -gt 0 ]]; do case "$1" in --base) BASE="$2"; shift 2;; --no-fixtures
 docker build --build-arg KONG_BASE_IMAGE="$BASE" --build-arg INSTALL_FIXTURES="$FIX" -t "$IMG" kong/
 echo "verifying plugin files + load:"
 docker run --rm --entrypoint "" "$IMG" sh -c 'ls /usr/local/share/lua/5.1/kong/plugins | grep -E "guardrail|fixture"; kong version'
-docker run --rm -e KONG_DATABASE=off -e KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail --entrypoint "" "$IMG" \
+docker run --rm -e KONG_DATABASE=off -e KONG_PLUGINS=bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts --entrypoint "" "$IMG" \
   sh -c 'kong prepare -p /tmp/k 2>&1 | tail -1 && echo "kong prepare ok with KONG_PLUGINS"'
 [[ $PUSH -eq 1 ]] && docker push "$IMG"
 echo "built $IMG (base $BASE, fixtures=$FIX)"

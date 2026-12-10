@@ -51,7 +51,7 @@ def build_payload(summary: dict, include_consumers: bool = False, salt: str = ""
     for name, g in (summary.get("guardrails") or {}).items():
         guardrails[name] = {k: g.get(k) for k in (
             "requests", "reached", "blocked", "block_rate", "enforced_inline", "intervention_rate", "blocked_by_confidence", "blocked_status", "candidate_blocks",
-            "verdicts", "no_verdict", "errors", "detected_not_enforced", "latency_ms", "timeout_ms", "fail_open_suspects",
+            "verdicts", "decisions", "decided_from", "block_reasons", "no_verdict", "errors", "detected_not_enforced", "latency_ms", "timeout_ms", "fail_open_suspects",
             "request_rewrites", "response_rewrites", "response_bytes_delta_mean", "blocked_by_model", "routes", "disabled_on")}
         guardrails[name]["top_blocked_consumers"] = consumers(g.get("top_blocked_consumers"))
     sigs = []

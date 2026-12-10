@@ -1,0 +1,69 @@
+_format_version: "3.0"
+_transform: true
+
+# Gateway config for scripts/verify-verdicts.sh only: a real Kong, the synthetic fixture guardrails and the
+# mock model, with events written to a file instead of the evaluator.
+#
+#   /compare  skip_self_reported: false. The fixtures announce their own decision AND the verdicts plugin
+#             works one out from the trail, so the two can be compared request by request.
+#   /default  the shipped behaviour: a guardrail that speaks for itself is left alone. The output guardrail
+#             is listed but not on the route (as when only one of two providers is switched on).
+
+services:
+  - name: mock-llm
+    url: http://mock-llm:8080
+    routes:
+      - name: compare
+        paths: [ /compare ]
+        strip_path: true
+        plugins:
+          - name: guardrail-observer
+            config: { environment: test, guardrail_plugins: [ fixture-input-guard, fixture-output-guard ] }
+          - name: guardrail-observer-tail
+          - name: gro-probe-773
+          - name: gro-probe-765
+          - name: gro-probe-750
+          - name: guardrail-observer-verdicts
+            config:
+              skip_self_reported: false
+              block_reason_fields: [ error.guardrail, error.code ]
+              block_reason_headers: [ X-Guardrail-Verdict ]
+              guardrails:
+                - { name: fixture-input-guard, stage: input, timeout_ms: 400 }
+                - { name: fixture-output-guard, stage: output }
+          - name: fixture-input-guard
+            config: { mode: block }
+          - name: ai-proxy
+            config: &aiproxy
+              route_type: llm/v1/chat
+              auth: { header_name: Authorization, header_value: "Bearer mock-key" }
+              model:
+                provider: openai
+                name: mock-gpt
+                options: { upstream_url: http://mock-llm:8080/v1/chat/completions }
+          - name: fixture-output-guard
+            config: { mode: block, enforce_delay_chunks: 0 }
+          - name: file-log
+            config: { path: /out/events.log }
+
+      - name: default
+        paths: [ /default ]
+        strip_path: true
+        plugins:
+          - name: guardrail-observer
+            config: { environment: test, guardrail_plugins: [ fixture-input-guard ] }
+          - name: guardrail-observer-tail
+          - name: gro-probe-773
+          - name: gro-probe-765
+          - name: gro-probe-750
+          - name: guardrail-observer-verdicts
+            config:
+              guardrails:
+                - { name: fixture-input-guard, stage: input, timeout_ms: 400 }
+                - { name: fixture-output-guard, stage: output }
+          - name: fixture-input-guard
+            config: { mode: block }
+          - name: ai-proxy
+            config: *aiproxy
+          - name: file-log
+            config: { path: /out/events.log }

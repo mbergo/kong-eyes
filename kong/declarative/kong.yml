@@ -235,7 +235,8 @@ services:
 
       # ---------------------------------------------------------------- 7
       # Full chain with probes: fixture-input-guard (775) -> ai-prompt-guard (771) -> ai-proxy (770)
-      # -> fixture-output-guard (760), bracketed by the head (790), probes 773 / 765 / 750 and the tail (5).
+      # -> fixture-output-guard (760), bracketed by the head (790), probes 773 / 765 / 750, the tail (5) and
+      # guardrail-observer-verdicts (4).
       # Used for ordinary (unsigned, no request-debug) traffic: see runner --passive and docs/probes.md.
       - name: ai-chain-route
         paths: [ /ai/chain ]
@@ -256,6 +257,13 @@ services:
           - name: gro-probe-773
           - name: gro-probe-765
           - name: gro-probe-750
+          # one record per guardrail per request, read from the trail (docs/verdicts.md). The fixtures announce
+          # most of their decisions themselves; this fills in the requests on which they say nothing.
+          - name: guardrail-observer-verdicts
+            config:
+              guardrails:
+                - { name: fixture-input-guard, stage: input, timeout_ms: 400 }
+                - { name: fixture-output-guard, stage: output }
           - name: fixture-input-guard
             config: { mode: block }
           - name: ai-prompt-guard

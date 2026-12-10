@@ -186,12 +186,36 @@ def _verdicts(g: dict) -> dict[str, list[dict]]:
     return out
 
 
+def decisions(g: dict) -> list[dict]:
+    """What each guardrail did with this request: the latest record per (guardrail, stage).
+
+    source says where the record comes from: "guardrail" when the plugin announced it itself, "position" when
+    guardrail-observer-verdicts read it from the probe trail (docs/verdicts.md), otherwise the adapter's name.
+    reasons are the fields the guardrail gave when it stopped the request (category, code...)."""
+    latest: dict[tuple, dict] = {}
+    for v in g.get("guardrails") or []:
+        if isinstance(v, dict) and v.get("guardrail"):
+            latest[(v["guardrail"], v.get("stage") or "unknown")] = v
+    out = []
+    for (name, stage), v in latest.items():
+        adapter = str(v.get("adapter") or "")
+        ev = v.get("evidence") if isinstance(v.get("evidence"), dict) else {}
+        reasons = ev.get("block_reason") if isinstance(ev.get("block_reason"), dict) else {}
+        out.append({"guardrail": name, "stage": stage, "verdict": str(v.get("verdict") or "unknown"), "action": v.get("action"),
+                    "source": "position" if adapter.startswith("trail-position") else "guardrail" if adapter.startswith("ctx-events")
+                    else (adapter.split("@")[0] or "unknown"),
+                    "confidence": v.get("confidence"), "suspected_fail_open": bool(ev.get("suspected_fail_open")),
+                    "reasons": {str(k): str(x) for k, x in reasons.items()}})
+    return out
+
+
 def _new_guardrail() -> dict:
     return {"requests": 0, "reached": 0, "blocked": 0, "blocked_by_confidence": Counter(), "blocked_status": Counter(),
             "verdicts": Counter(), "no_verdict": 0, "errors": 0, "detected_not_enforced": 0, "fail_open_suspects": 0,
             "request_rewrites": 0, "response_rewrites": 0, "response_bytes_delta": [], "_lat": [], "shared_gap": 0,
             "blocked_by_consumer": Counter(), "blocked_by_model": Counter(), "candidate_blocks": 0, "timeout_ms": None,
-            "routes": Counter(), "disabled_on": set(), "enforced_inline": 0}
+            "routes": Counter(), "disabled_on": set(), "enforced_inline": 0,
+            "decisions": Counter(), "decided_from": Counter(), "block_reasons": Counter()}
 
 
 def summarize(observations: Iterable[dict], th: Optional[Thresholds] = None, top_n: int = 5) -> dict:
@@ -305,6 +329,14 @@ def summarize(observations: Iterable[dict], th: Optional[Thresholds] = None, top
                 if any(v.get("verdict") in ("deny", "detect") for v in vs) and source != "exit" and not any(
                         v.get("enforced_by") for v in vs if v.get("verdict") in ("deny", "detect")):
                     st["detected_not_enforced"] += 1
+        for d in decisions(g):
+            if d["guardrail"] in OUR_PLUGINS:
+                continue
+            st = guardrails[d["guardrail"]]
+            st["decisions"][d["verdict"]] += 1
+            st["decided_from"][d["source"]] += 1
+            for k, x in d["reasons"].items():
+                st["block_reasons"][f"{k}={x}"] += 1
         if blocker:
             st = guardrails[blocker]
             st["blocked"] += 1
@@ -411,6 +443,8 @@ def summarize(observations: Iterable[dict], th: Optional[Thresholds] = None, top
             "candidate_blocks": st["candidate_blocks"],
             "verdicts": dict(st["verdicts"]), "no_verdict": st["no_verdict"], "errors": st["errors"],
             "detected_not_enforced": st["detected_not_enforced"],
+            "decisions": dict(st["decisions"]), "decided_from": dict(st["decided_from"]),
+            "block_reasons": st["block_reasons"].most_common(top_n),
             "latency_ms": _lat(st["_lat"]), "latency_shared_gap_requests": st["shared_gap"],
             "timeout_ms": st["timeout_ms"], "fail_open_suspects": st["fail_open_suspects"],
             "request_rewrites": st["request_rewrites"], "response_rewrites": st["response_rewrites"],

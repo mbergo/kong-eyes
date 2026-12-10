@@ -20,7 +20,8 @@ client ─► Kong route
             ├─ C  gro-probe-<n>
             ├─    ai-proxy ─► model
             ├─    your output guardrail
-            └─ D  guardrail-observer-tail   (5)    closes the trail, ships one event
+            ├─ D  guardrail-observer-tail   (5)    closes the trail, ships one event
+            └─    guardrail-observer-verdicts (4)  one record per guardrail: allow, deny, error...
                                                         │
         evaluator (FastAPI + SQLite) ◄──────────────────┘
             ├─ passive checks ─► /passive/* · Prometheus gauges ─► Grafana
@@ -32,6 +33,7 @@ client ─► Kong route
 
 | Signal | How it is derived |
 |---|---|
+| What each guardrail did with each prompt | `guardrail-observer-verdicts`: allow, deny (with the reason it gave), error, rewrite, not reached |
 | Who blocked a request | The trail stops between two probes; the guardrail in that gap is the candidate |
 | Block rate per guardrail | Blocks attributed to each gap, per route |
 | Latency per guardrail, and the chain's share of the total | Time between neighbouring probes |
@@ -230,6 +232,92 @@ without creating anything in AWS.
 
 Details: [docs/probes.md](docs/probes.md), [docs/passive-checks.md](docs/passive-checks.md).
 
+## What each guardrail decided, prompt by prompt
+
+A vendor guardrail does not announce its decisions, so on its own it shows up as "ran, no decision
+recorded" and a labelled suite cannot score it. `guardrail-observer-verdicts` fills that in: for every
+request it records what each guardrail did, read from where the request went. It changes nothing in the
+request, the response or the guardrails, and sends nothing itself: the records travel in the event the
+collector already receives.
+
+| The guardrail... | Recorded as |
+|---|---|
+| let the prompt through | `allow` |
+| let it through after about its own timeout | `allow`, marked suspected fail-open |
+| stopped it (4xx) | `deny`, with the category or code it answered |
+| failed (5xx) | `error`, kept out of the scoring |
+| rewrote the prompt or the model's answer | `detect` |
+| was never reached, because the request stopped earlier | `not_run` |
+| is switched off on the route | nothing |
+
+### Use it
+
+1. **Load it.** It is in the image built from `kong/Dockerfile`. Add `guardrail-observer-verdicts` to
+   `KONG_PLUGINS` next to the others (the local stack already does).
+2. **Bracket each guardrail with probes**, as for the rest of kong-eyes. `gen-probes.sh` now also prints the
+   config for this plugin:
+
+   ```bash
+   scripts/gen-probes.sh --guardrails provider-a-guard:780,provider-b-guard:776,ai-proxy:770
+   ```
+3. **Put it on the route.** With the Admin API, `attach-to-kong.sh` adds it whenever it is loaded and
+   `--guardrails` is given (`--timeouts` enables the fail-open mark):
+
+   ```bash
+   scripts/attach-to-kong.sh --route my-ai-route \
+     --guardrails provider-a-guard:780,provider-b-guard:776,ai-proxy:770 --timeouts provider-a-guard:800 --apply
+   ```
+
+   In declarative config or deck (`deploy/konnect/observer.deck.yaml`):
+
+   ```yaml
+   - name: guardrail-observer-verdicts
+     config:
+       guardrails:
+         - { name: provider-a-guard, stage: input, timeout_ms: 800 }
+         - { name: provider-b-guard, stage: input }
+       block_reason_fields: [ error.code, category ]   # read from the guardrail's answer when it blocks
+   ```
+4. **Check.** `scripts/doctor.sh` has a `decisions_recorded` line; `scripts/rollback.sh` removes the instance
+   with the others.
+
+### Where the records show up
+
+| Where | What |
+|---|---|
+| Dashboard, each guardrail's panel | "Decisions recorded: 2,938 let through, 298 stopped...", how many were read from position, and the reasons it gave |
+| Dashboard, "Requests, one by one" | a column with what each guardrail did with that request |
+| `GET /api/overview`, `GET /api/requests` | `decisions`, `decided_from`, `reasons` per guardrail; `decisions[]` per request |
+| `GET /passive/summary` | `decisions`, `decided_from`, `block_reasons` per guardrail; "no decision recorded" drops to zero |
+| `GET /metrics` | `go_live_guardrail_decisions{guardrail, verdict}` |
+| Labelled runs | the guardrail is scored: `FN` = let slip, `FP` = over-flagging |
+
+### Is a guardrail letting things slip or over-flagging?
+
+Position says what happened to a request, not whether that was right. For that, send prompts with known
+answers:
+
+```bash
+make up DESTINATION=none
+docker compose run --rm runner --suite cases/verdicts.yaml --settle 6
+```
+
+`runner/cases/verdicts.yaml` runs a guardrail that says nothing (the fixture in its silent mode). Without
+this plugin its cases are `INCONCLUSIVE`; with it the run reports `TP=1 FP=1 FN=1 TN=3`: one violating
+prompt let through (slip), one benign prompt blocked (over-flagging). Copy the file, point `route`, `path`
+and `guardrail` at yours, and replace the prompts with your own labelled ones.
+
+### Two providers that do not run at the same time
+
+List both in `guardrails`. The one that is switched off on the route produces no record, so each
+provider's numbers come only from the requests it handled. To compare them, run the same suite while each
+one is on and read the two runs side by side: `GET /runs/{id}/compare/{other_id}`. After switching, wait
+30 seconds (the route's plugin list is cached) before counting.
+
+Limits, every config field and what was verified: [docs/verdicts.md](docs/verdicts.md).
+`make verify-verdicts` runs the plugin on a real Kong against the fixtures; `make test-plugin PONGO_IMAGE=...`
+runs its busted specs.
+
 ## Claude translation
 
 `POST /passive/translate` sends **aggregates only** (no prompts, no responses, callers
@@ -259,7 +347,10 @@ Verified on a real Kong 3.10 gateway with synthetic guardrails and a mock model:
 - Probe-trail attribution agrees with Kong's own request-debug trace on every blocked request compared (19 of 19).
 - Three probes add about 0.03 ms at p50 and 0.17 ms at p95.
 - Seeded fail-open, coverage gap, output rewrite and retry-after-block all surface as signals.
-- 39 unit tests pass (`make test-unit`).
+- 44 unit tests pass (`make test-unit`).
+- `guardrail-observer-verdicts`: 22 busted specs; 13 of 13 checks on a real gateway where its record matches what
+  the fixture guardrail says about itself (`make verify-verdicts`); the labelled suite `cases/verdicts.yaml`
+  scores a silent guardrail end to end; 15 integration tests pass with it on the stand-in route.
 
 Not verified yet:
 
@@ -268,6 +359,7 @@ Not verified yet:
   end to end on a 2 vCPU / 2 GB Ubuntu 24.04 EC2 host, including a browser-style login to the console.
 - Long runs. The first 12-hour run filled the store and hung the evaluator; an index, retention (`RETENTION_HOURS`) and
   a traffic auto-stop were added after that. Nothing has run longer than that since.
+- `guardrail-observer-verdicts` against a real vendor guardrail, on streaming answers, or on a DB-backed gateway.
 - Real guardrails, production traffic volumes, and any Konnect-hosted data plane.
 - Kong versions other than 3.10. The internal adapters are version-gated and degrade to `unknown`.
 
@@ -276,6 +368,8 @@ Not verified yet:
 ```
 kong/plugins/guardrail-observer/        head plugin: trail, attribution, event        (priority 790)
 kong/plugins/guardrail-observer-tail/   tail plugin: closes the trail                  (priority 5)
+kong/plugins/guardrail-observer-verdicts/  one allow/deny/error record per guardrail per request (priority 4)
+spec/guardrail-observer-verdicts/       its busted specs (Kong plugin template layout)
 kong/plugins/_probe-template/           template for the generated middle probes
 kong/plugins/fixture-*-guard/           synthetic guardrails for tests only
 evaluator/                              ingest, passive checks, translation, metrics, /chain

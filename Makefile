@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 DESTINATION ?= grafana
 SUITES ?= prompt-guard fixture fixture-detect fixture-leak short-circuit
-.PHONY: up down logs run-suites run-chain agreement perf-probes run-kimi doctor smoke test-unit perf clean dashboard test-integration
+.PHONY: test-plugin verify-verdicts up down logs run-suites run-chain agreement perf-probes run-kimi doctor smoke test-unit perf clean dashboard test-integration
 
 up:            ## setup + start (DESTINATION=grafana|splunk|both; add STUB=1 for a local HEC stub)
 	scripts/setup.sh --destination $(DESTINATION) $(if $(STUB),--with-splunk-stub,)
@@ -29,6 +29,10 @@ smoke:
 	curl -fsS -X POST "http://localhost:$${EVALUATOR_PORT:-8800}/smoke?wait_s=20" | python3 -m json.tool
 test-unit:
 	cd evaluator && python3 -m pytest -q tests
+test-plugin:   ## busted specs of guardrail-observer-verdicts (needs a kong-pongo test image: PONGO_IMAGE=...)
+	docker run --rm -v "$(CURDIR)":/kong-plugin:ro -e KONG_DATABASE=off --entrypoint sh -w /kong $(PONGO_IMAGE) -c 'LUA_PATH="/kong-plugin/?.lua;;" bin/busted -o gtest /kong-plugin/spec'
+verify-verdicts: ## guardrail-observer-verdicts on a real Kong against the fixture guardrails (own network, no ports)
+	scripts/verify-verdicts.sh
 perf:
 	scripts/perf.sh
 dashboard:
