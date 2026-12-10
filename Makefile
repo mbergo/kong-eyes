@@ -30,7 +30,7 @@ smoke:
 test-unit:
 	cd evaluator && python3 -m pytest -q tests
 test-plugin:   ## busted specs of guardrail-observer-verdicts (needs a kong-pongo test image: PONGO_IMAGE=...)
-	docker run --rm -v "$(CURDIR)":/kong-plugin:ro -e KONG_DATABASE=off --entrypoint sh -w /kong $(PONGO_IMAGE) -c 'LUA_PATH="/kong-plugin/?.lua;;" bin/busted -o gtest /kong-plugin/spec'
+	docker run --rm -v "$(CURDIR)":/kong-plugin:ro -e KONG_TEST_DATABASE=off --entrypoint sh -w /kong $(PONGO_IMAGE) -c 'LUA_PATH="/kong-plugin/?.lua;;" bin/busted -o gtest /kong-plugin/spec'
 verify-verdicts: ## guardrail-observer-verdicts on a real Kong against the fixture guardrails (own network, no ports)
 	scripts/verify-verdicts.sh
 perf:
