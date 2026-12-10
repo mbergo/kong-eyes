@@ -117,7 +117,7 @@ field in which your guardrail echoes the prompt.
   fixture says nothing (silent pass, pass after its timeout).
 
 - Full stack (`make up DESTINATION=none`): `cases/verdicts.yaml` gives TP=1 FP=1 FN=1 TN=3 with nothing
-  inconclusive; `tests/integration` passes (15 tests) with the plugin on the stand-in route, including one
+  inconclusive; `tests/integration` passes (20 tests) with the plugin on the stand-in route, including one
   that checks every guardrail has a decision for every request it saw.
 
 Not verified: a real vendor guardrail, streaming answers, a DB-backed or Konnect data plane.
