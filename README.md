@@ -336,7 +336,7 @@ With `bedrock`, set `BEDROCK_MODEL_ID` and `AWS_REGION`; the data stays in your 
 | Kong deployment | Works? |
 |---|---|
 | Self-hosted Kong (OSS or Enterprise), DB-less or hybrid | Yes. Tested on Kong Gateway 3.10 |
-| Konnect with your own data plane (hybrid) | Yes in principle: upload the schemas (`scripts/konnect-upload-schema.sh`) and run this image as the data plane. Not yet run end to end |
+| Konnect with your own data plane (hybrid) | Yes: upload the schemas (`scripts/konnect-upload-schema.sh`) and run this image as the data plane. Run end to end once with the verdict fixtures (2026-12-11, data plane 3.10.0.19); the full evaluator stack has not been run there |
 | Konnect Dedicated Cloud Gateway | Needs each plugin as a single handler + schema; the head plugin is not packaged that way yet |
 | Konnect Serverless | No. Custom plugins are not supported there |
 

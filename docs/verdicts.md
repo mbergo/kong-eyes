@@ -109,7 +109,7 @@ field in which your guardrail echoes the prompt.
 
 ## Verified
 
-- `spec/guardrail-observer-verdicts/`: 22 busted specs (schema and decisions), run in a kong-pongo image
+- `spec/guardrail-observer-verdicts/`: 23 busted specs (schema and decisions), run in a kong-pongo image
   (`make test-plugin PONGO_IMAGE=...`).
 - `scripts/verify-verdicts.sh` (`make verify-verdicts`): Kong Gateway 3.10.0.19, DB-less, fixture
   guardrails and the mock model. On 13 checks the verdict read from the trail matches what the fixture
@@ -120,4 +120,11 @@ field in which your guardrail echoes the prompt.
   inconclusive; `tests/integration` passes (20 tests) with the plugin on the stand-in route, including one
   that checks every guardrail has a decision for every request it saw.
 
-Not verified: a real vendor guardrail, streaming answers, a DB-backed or Konnect data plane.
+- Konnect hybrid (2026-12-11): a self-managed control plane in Konnect with the eight schemas uploaded
+  (observer, tail, verdicts, three probes, the two fixtures), the routes and plugin instances of
+  `tests/integration/verdicts/kong.yml` created there, and this image (3.10.0.19) as the data plane.
+  `tests/integration/verdicts/check.py` gives the same 13 checks. Konnect flags the node with one
+  warning, P343, about a bundled `ai-proxy` field newer than 3.10; none about these plugins. Done by
+  hand: there is no script for it yet.
+
+Not verified: a real vendor guardrail, streaming answers, a DB-backed data plane, Konnect Dedicated Cloud.
