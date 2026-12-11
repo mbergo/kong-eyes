@@ -26,6 +26,7 @@ jobs:
           cache-dependency-path: evaluator/requirements.txt
       - run: pip install -r evaluator/requirements.txt
       - run: make test-unit
+      - run: python3 -m pytest -q tests/unit
 
   verdicts:
     name: verdicts on a real Kong
