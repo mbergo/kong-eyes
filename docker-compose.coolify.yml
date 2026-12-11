@@ -21,7 +21,7 @@ services:
       KONG_CLUSTER_SERVER_NAME: ${KONNECT_CONTROL_PLANE:?}
       KONG_CLUSTER_TELEMETRY_ENDPOINT: ${KONNECT_TELEMETRY:?}:443
       KONG_CLUSTER_TELEMETRY_SERVER_NAME: ${KONNECT_TELEMETRY:?}
-      # the data plane certificate and key from Konnect, as multiline values
+      # the data plane certificate and key from Konnect: PEM content, or one line of base64 (survives env forms)
       KONG_CLUSTER_CERT: ${KONG_CLUSTER_CERT:?}
       KONG_CLUSTER_CERT_KEY: ${KONG_CLUSTER_CERT_KEY:?}
       # must name every plugin the control plane configures; add probes generated with scripts/gen-probes.sh

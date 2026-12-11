@@ -22,7 +22,7 @@
 | Variable | Value |
 |---|---|
 | `KONNECT_CONTROL_PLANE`, `KONNECT_TELEMETRY` | the two hostnames from Konnect's data plane setup, without the port |
-| `KONG_CLUSTER_CERT`, `KONG_CLUSTER_CERT_KEY` | the data plane certificate and key, as multiline values |
+| `KONG_CLUSTER_CERT`, `KONG_CLUSTER_CERT_KEY` | the data plane certificate and key, each as one line of base64 (`base64 -w0 file.pem`); Kong decodes it |
 | `INGEST_TOKEN` | a random string; the same value goes in the `http-log` plugin on the Konnect route |
 | `RUNNER_TOKEN` | a random string |
 | `FRONT_DOOR_USER`, `FRONT_DOOR_HASH`, `FRONT_DOOR_SECRET` | the sign-in name, its password hash and a random signing secret |
@@ -31,6 +31,16 @@
 The password hash has the form `pbkdf2:<iterations>:<salt hex>:<hash hex>` and comes from `hash_password` in
 `evaluator/app/frontdoor.py`. `scripts/front-door-user.sh` is for installs that keep a `.env` on the host; on
 Coolify the values live in its environment variables.
+
+## What Coolify does that you must undo
+
+- **It passes every variable to the image builds as a build argument.** An empty `KONG_BASE_IMAGE` then blanks the
+  base image, and the secrets reach the build for no reason. In the variables' Developer View, put
+  `# coolify: buildtime=false runtime=true` above each variable, and set
+  `KONG_BASE_IMAGE=kong/kong-ai-gateway:2.3-distroless` under `# coolify: buildtime=true runtime=false`.
+- **It adds a `www.` twin of each domain.** Remove the twins. The removal dialog offers to delete the DNS record
+  too, ticked by default; untick it when the host is covered by a wildcard record.
+- **It selects `docker-compose.yml`.** Change the compose file to `/docker-compose.coolify.yml` before continuing.
 
 ## What was checked
 
@@ -46,3 +56,10 @@ On a local Docker host, with the compose file as committed:
 
 `tests/unit/test_coolify_compose.py` keeps the properties that do not need Docker: no published ports, required
 secrets, no fixtures, and the two rules in the front's Caddyfile.
+
+On a Coolify 4.7.10 host, deployed from `main`:
+
+- The dashboard domain serves HTTPS, sends a browser to `/login`, and opens `/dashboard` and `/chain` after the
+  sign-in. `/ingest/kong` answers 404 from outside.
+- Konnect lists the data plane as Connected, In sync and Compatible, and the gateway domain answers with Kong's
+  "no Route matched". No route existed yet, so no request went through a guardrail there either.
