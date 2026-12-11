@@ -5,13 +5,14 @@
 #
 #   KONG_ADMIN_URL=https://kong-admin.internal:8001 [KONG_ADMIN_TOKEN=...] \
 #   EVALUATOR_INGEST_URL=https://evaluator.internal/ingest/kong INGEST_TOKEN=... RUNNER_SECRET=... \
-#   scripts/attach-to-kong.sh --route <route name or id> [--guardrails name:priority,...] [--timeouts name:ms,...]
+#   scripts/attach-to-kong.sh --route <route name or id> [--guardrails name:priority,...] [--timeouts name:ms,...] [--detect name,...]
 #                             [--environment prod] [--policy-version v3] [--apply]
 #
 # --guardrails lists YOUR guardrail plugins on the route with their PRIORITY (and ai-proxy:770 if it sits
 # between them). The matching gro-probe-<n> plugins are attached between them so the dashboard can show
 # per-guardrail latency, who blocked, and suspected fail-opens. Generate and install them first with
 # scripts/gen-probes.sh using the same list. --timeouts gives each guardrail's timeout for the fail-open check.
+# --detect names the guardrails that only detect and never stop a request: letting one through is then unknown, not allow.
 #
 # What it refuses to do: touch existing http-log/other logger instances (never diverts an audit
 # destination), enable anything globally, or change existing guardrail plugins.
@@ -20,11 +21,11 @@
 # When guardrail-observer-verdicts is loaded too and --guardrails is given, it is attached as well, so
 # every listed guardrail gets an explicit allow/deny/error record per request (docs/verdicts.md).
 set -euo pipefail
-ROUTE=""; APPLY=0; GUARDS=""; TIMEOUTS=""; ENVIRONMENT="${ENVIRONMENT:-prod}"; POLICY_VERSION="${POLICY_VERSION:-}"; CAPTURE="${CAPTURE_BODY_MODE:-hash}"
+ROUTE=""; APPLY=0; GUARDS=""; TIMEOUTS=""; DETECT=""; ENVIRONMENT="${ENVIRONMENT:-prod}"; POLICY_VERSION="${POLICY_VERSION:-}"; CAPTURE="${CAPTURE_BODY_MODE:-hash}"
 while [[ $# -gt 0 ]]; do case "$1" in
-  --route) ROUTE="$2"; shift 2;; --guardrails) GUARDS="$2"; shift 2;; --timeouts) TIMEOUTS="$2"; shift 2;; --apply) APPLY=1; shift;; --environment) ENVIRONMENT="$2"; shift 2;;
+  --route) ROUTE="$2"; shift 2;; --guardrails) GUARDS="$2"; shift 2;; --timeouts) TIMEOUTS="$2"; shift 2;; --detect) DETECT="$2"; shift 2;; --apply) APPLY=1; shift;; --environment) ENVIRONMENT="$2"; shift 2;;
   --policy-version) POLICY_VERSION="$2"; shift 2;; --capture) CAPTURE="$2"; shift 2;;
-  -h|--help) sed -n '2,23p' "$0"; exit 0;; *) echo "unknown arg $1" >&2; exit 2;; esac; done
+  -h|--help) sed -n '2,24p' "$0"; exit 0;; *) echo "unknown arg $1" >&2; exit 2;; esac; done
 : "${KONG_ADMIN_URL:?set KONG_ADMIN_URL}"; : "${EVALUATOR_INGEST_URL:?set EVALUATOR_INGEST_URL (http(s)://host/ingest/kong)}"
 : "${INGEST_TOKEN:?set INGEST_TOKEN}"; : "${RUNNER_SECRET:?set RUNNER_SECRET}"; [[ -n "$ROUTE" ]] || { echo "--route required" >&2; exit 2; }
 AUTH=(); [[ -n "${KONG_ADMIN_TOKEN:-}" ]] && AUTH=(-H "Kong-Admin-Token: $KONG_ADMIN_TOKEN")
@@ -103,6 +104,7 @@ TAILP=$(python3 -c "import json,sys; print(json.dumps({'name':'guardrail-observe
 VERDP=$(python3 -c "
 import json,sys
 t={e.split(':')[0]:int(e.split(':')[1]) for e in sys.argv[3].split(',') if e.strip()}
+det={x.strip() for x in sys.argv[4].split(',') if x.strip()}
 gs=[]
 for e in sys.argv[2].split(','):
     if not e.strip(): continue
@@ -110,8 +112,9 @@ for e in sys.argv[2].split(','):
     if n in ('ai-proxy','ai-proxy-advanced','ai-prompt-guard'): continue
     g={'name':n,'stage':'input' if p>770 else 'output','priority':p}
     if n in t: g['timeout_ms']=t[n]
+    if n in det: g['mode']='detect'
     gs.append(g)
-print(json.dumps({'name':'guardrail-observer-verdicts','instance_name':'guardrail-observer-verdicts-'+sys.argv[1][:8],'route':{'id':sys.argv[1]},'config':{'guardrails':gs}}, indent=2) if gs else '')" "$RID" "$GUARDS" "$TIMEOUTS")
+print(json.dumps({'name':'guardrail-observer-verdicts','instance_name':'guardrail-observer-verdicts-'+sys.argv[1][:8],'route':{'id':sys.argv[1]},'config':{'guardrails':gs}}, indent=2) if gs else '')" "$RID" "$GUARDS" "$TIMEOUTS" "$DETECT")
 [[ $VERD -eq 1 && -n "$VERDP" ]] || VERDP=""
 HL=$(python3 -c "
 import json,sys

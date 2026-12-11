@@ -185,6 +185,12 @@ function M.input_verdict(g, trail, st)
     elseif ev.suspected_fail_open then
       rec.verdict, rec.action, rec.confidence = "allow", "none", "low"
       rec.reason = "let through after about its timeout: it may have failed open instead of deciding"
+    elseif not (upper.h and lower.h) then
+      -- it let the request through, but with no hash on one side (body over the hash limit, hashing off)
+      -- nobody checked that it left the body alone
+      rec.verdict, rec.action, rec.confidence = "allow", "none", "medium"
+      rec.reason = "the marker below this guardrail ran; the body could not be compared, so a rewrite is not ruled out"
+      ev.body_unverified = true
     else
       rec.verdict, rec.action, rec.confidence = "allow", "none", "high"
       rec.reason = "the marker below this guardrail ran"

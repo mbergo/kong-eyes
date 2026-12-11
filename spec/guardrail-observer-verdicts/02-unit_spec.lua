@@ -64,6 +64,14 @@ describe(PLUGIN_NAME .. ": (unit)", function()
       assert.equal("error", rec.verdict)
     end)
 
+    it("allow is only medium confidence when the body could not be compared", function()
+      local trail = { { p = 790, t = 1000, h = "aa" }, { p = 773, t = 1012 }, { p = 765, t = 1013 } }
+      local rec = M.input_verdict(A, trail, { plugins = plugins(CHAIN), exit = false, status = 200 })
+      assert.equal("allow", rec.verdict)
+      assert.equal("medium", rec.confidence)
+      assert.is_true(rec.evidence.body_unverified)
+    end)
+
     it("allow with suspected_fail_open: let through after about its timeout", function()
       local trail = { { p = 790, t = 1000 }, { p = 773, t = 1401 } }
       local rec = M.input_verdict(A, trail, { plugins = plugins(CHAIN), exit = false, status = 200 })

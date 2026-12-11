@@ -47,11 +47,12 @@ def build_payload(summary: dict, include_consumers: bool = False, salt: str = ""
     def consumers(pairs):
         return [[c if include_consumers else _pseudonym(str(c), salt), n] for c, n in (pairs or [])]
 
+    # block_reasons is left out on purpose: it is free text the guardrail answered, and it may echo the prompt.
     guardrails = {}
     for name, g in (summary.get("guardrails") or {}).items():
         guardrails[name] = {k: g.get(k) for k in (
             "requests", "reached", "blocked", "block_rate", "enforced_inline", "intervention_rate", "blocked_by_confidence", "blocked_status", "candidate_blocks",
-            "verdicts", "decisions", "decided_from", "block_reasons", "no_verdict", "errors", "detected_not_enforced", "latency_ms", "timeout_ms", "fail_open_suspects",
+            "verdicts", "decisions", "decided_from", "no_verdict", "errors", "detected_not_enforced", "latency_ms", "timeout_ms", "fail_open_suspects",
             "request_rewrites", "response_rewrites", "response_bytes_delta_mean", "blocked_by_model", "routes", "disabled_on")}
         guardrails[name]["top_blocked_consumers"] = consumers(g.get("top_blocked_consumers"))
     sigs = []

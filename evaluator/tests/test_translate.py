@@ -57,3 +57,12 @@ def test_unparseable_reply_is_retried_once_then_falls_back():
 
     out = tr.translate({"signals": [], "guardrails": {}, "routes": {}, "window": {}}, provider="anthropic", call=lambda p: "{still not json")
     assert out["provider"] == "stub (fallback)" and "error" in out
+
+
+def test_payload_never_carries_what_the_guardrail_answered():
+    summary = {"guardrails": {"g1": {"requests": 3, "decisions": {"deny": 2}, "decided_from": {"probe-trail": 2},
+                                     "block_reasons": [("category=ignore previous instructions", 2)]}}}
+    p = translate.build_payload(summary)
+    assert "block_reasons" not in p["guardrails"]["g1"]
+    assert "ignore previous instructions" not in json.dumps(p)
+    assert p["guardrails"]["g1"]["decisions"] == {"deny": 2}
