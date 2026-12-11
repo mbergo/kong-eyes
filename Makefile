@@ -1,10 +1,14 @@
 SHELL := /bin/bash
+AI_GATEWAY_IMAGE ?= kong-eyes:ai-gateway
 DESTINATION ?= grafana
 SUITES ?= prompt-guard fixture fixture-detect fixture-leak short-circuit
-.PHONY: test-plugin verify-verdicts up down logs run-suites run-chain agreement perf-probes run-kimi doctor smoke test-unit perf clean dashboard test-integration
+.PHONY: build-ai-gateway test-plugin verify-verdicts up down logs run-suites run-chain agreement perf-probes run-kimi doctor smoke test-unit perf clean dashboard test-integration
 
 up:            ## setup + start (DESTINATION=grafana|splunk|both; add STUB=1 for a local HEC stub)
 	scripts/setup.sh --destination $(DESTINATION) $(if $(STUB),--with-splunk-stub,)
+build-ai-gateway: ## build the Konnect AI Gateway data plane without test fixtures
+	docker build --build-arg KONG_BASE_IMAGE=kong/kong-ai-gateway:2.3-distroless --build-arg INSTALL_FIXTURES=0 -t $(AI_GATEWAY_IMAGE) kong
+
 down:
 	docker compose --profile grafana --profile splunk-stub --profile tools down
 clean:
