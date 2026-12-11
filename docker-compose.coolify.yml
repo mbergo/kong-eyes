@@ -1,0 +1,82 @@
+# The demo on a Coolify host: a Konnect AI Gateway data plane, the collector with its dashboard, and a small
+# front that makes the dashboard ask people to sign in. See docs/coolify.md.
+#
+# Nothing here publishes a host port. Coolify's proxy reaches `front` (the dashboard) and `gateway` (the proxy the
+# agent calls) by the domains you give each service; `collector` is reachable only inside this compose network.
+services:
+  gateway:
+    build:
+      context: ./kong
+      args:
+        KONG_BASE_IMAGE: ${KONG_BASE_IMAGE:-kong/kong-ai-gateway:2.3-distroless}
+        INSTALL_FIXTURES: "0"
+    environment:
+      KONG_ROLE: data_plane
+      KONG_DATABASE: "off"
+      KONG_VITALS: "off"
+      KONG_KONNECT_MODE: "on"
+      KONG_CLUSTER_MTLS: pki
+      KONG_LUA_SSL_TRUSTED_CERTIFICATE: system
+      KONG_CLUSTER_CONTROL_PLANE: ${KONNECT_CONTROL_PLANE:?}:443
+      KONG_CLUSTER_SERVER_NAME: ${KONNECT_CONTROL_PLANE:?}
+      KONG_CLUSTER_TELEMETRY_ENDPOINT: ${KONNECT_TELEMETRY:?}:443
+      KONG_CLUSTER_TELEMETRY_SERVER_NAME: ${KONNECT_TELEMETRY:?}
+      # the data plane certificate and key from Konnect, as multiline values
+      KONG_CLUSTER_CERT: ${KONG_CLUSTER_CERT:?}
+      KONG_CLUSTER_CERT_KEY: ${KONG_CLUSTER_CERT_KEY:?}
+      # must name every plugin the control plane configures; add probes generated with scripts/gen-probes.sh
+      KONG_PLUGINS: ${KONG_PLUGINS:-bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts,gro-probe-750,gro-probe-765,gro-probe-773}
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_STATUS_LISTEN: 127.0.0.1:8100
+    expose:
+      - "8000"
+    depends_on:
+      collector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  collector:
+    build:
+      context: ./evaluator
+    environment:
+      INGEST_TOKEN: ${INGEST_TOKEN:?}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?}
+      ENVIRONMENT: ${ENVIRONMENT:-demo}
+      JOIN_TIMEOUT_S: "120"
+      EXPORT_OBSERVATIONS: "true"
+      PASSIVE_WINDOW_S: ${PASSIVE_WINDOW_S:-900}
+      RETENTION_HOURS: ${RETENTION_HOURS:-24}
+      DEMO_CONSOLE: "false"
+      # the sign-in page: without all three the dashboard would be open, so the deploy refuses to start
+      FRONT_DOOR_USER: ${FRONT_DOOR_USER:?}
+      FRONT_DOOR_HASH: ${FRONT_DOOR_HASH:?}
+      FRONT_DOOR_SECRET: ${FRONT_DOOR_SECRET:?}
+    volumes:
+      - collector-data:/data
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  front:
+    build:
+      context: ./deploy/coolify/front
+    expose:
+      - "80"
+    depends_on:
+      collector:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  collector-data: {}

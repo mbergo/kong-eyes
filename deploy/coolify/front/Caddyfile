@@ -1,0 +1,21 @@
+# The public face of the dashboard on a Coolify host. Coolify's proxy ends TLS and forwards plain HTTP here.
+#
+# X-Front-Door tells the collector that a request came in from outside and must carry a session
+# (evaluator/app/frontdoor.py). /ingest/* is for the gateway, which posts from inside the compose network, so it is
+# refused here.
+{
+	auto_https off
+	servers {
+		# Coolify's proxy is on a private Docker network; trust its X-Forwarded-Proto so the session cookie is Secure
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode gzip
+	@ingest path /ingest /ingest/*
+	respond @ingest 404
+	reverse_proxy collector:8000 {
+		header_up X-Front-Door 1
+	}
+}
