@@ -28,6 +28,9 @@ services:
       KONG_PLUGINS: ${KONG_PLUGINS:-bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts,gro-probe-750,gro-probe-765,gro-probe-773}
       KONG_PROXY_LISTEN: 0.0.0.0:8000
       KONG_STATUS_LISTEN: 127.0.0.1:8100
+      # read by an env vault in Konnect with prefix KOE_SECRET_, as {vault://<vault>/kimi-authorization}: the whole
+      # Authorization header for the model provider ("Bearer sk-..."), so the key is never stored in Konnect
+      KOE_SECRET_KIMI_AUTHORIZATION: ${KOE_SECRET_KIMI_AUTHORIZATION:-}
     expose:
       - "8000"
     depends_on:

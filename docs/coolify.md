@@ -27,6 +27,7 @@
 | `RUNNER_TOKEN` | a random string |
 | `FRONT_DOOR_USER`, `FRONT_DOOR_HASH`, `FRONT_DOOR_SECRET` | the sign-in name, its password hash and a random signing secret |
 | `KONG_PLUGINS` (optional) | override when you generate more probes with `scripts/gen-probes.sh` |
+| `KOE_SECRET_KIMI_AUTHORIZATION` (optional) | the whole `Authorization` header for the model provider, `Bearer sk-...`. An env vault in Konnect with prefix `KOE_SECRET_` reads it as `{vault://<vault>/kimi-authorization}`, so the key is never stored in Konnect |
 
 The password hash has the form `pbkdf2:<iterations>:<salt hex>:<hash hex>` and comes from `hash_password` in
 `evaluator/app/frontdoor.py`. `scripts/front-door-user.sh` is for installs that keep a `.env` on the host; on

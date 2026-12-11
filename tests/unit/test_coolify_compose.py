@@ -47,3 +47,10 @@ def test_front_marks_outside_requests_and_refuses_ingest():
     # the block for ingest must come before the proxy to the collector
     assert CADDYFILE.index("respond @ingest") < CADDYFILE.index("reverse_proxy")
     assert "trusted_proxies static private_ranges" in CADDYFILE
+
+
+def test_the_model_key_reaches_only_the_gateway_and_has_no_default():
+    """A Konnect env vault reads the provider key from the gateway's environment, so Konnect never stores it."""
+    env = SERVICES["gateway"]["environment"]
+    assert env["KOE_SECRET_KIMI_AUTHORIZATION"] == "${KOE_SECRET_KIMI_AUTHORIZATION:-}"
+    assert not any(key.startswith("KOE_SECRET_") for key in SERVICES["collector"]["environment"])
