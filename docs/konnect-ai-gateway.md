@@ -2,9 +2,10 @@
 
 The `kong/kong-ai-gateway:2.3-distroless` image runs AI Gateway 2.3.3 on Kong
 3.15.0.6. In a manual check with read-only plugin mounts, Konnect showed the
-data plane as **Connected / In sync / Compatible**. The packaged image also
-started locally with Docker networking disabled and logged
-`guardrail-observer 0.2.0 on Kong 3.15.0.6`.
+data plane as **Connected / In sync / Compatible**. The packaged image, started
+by `scripts/konnect-dp-up.sh` against the same control plane, logged
+`guardrail-observer 0.2.0 on Kong 3.15.0.6`, negotiated config sync and logged
+zero errors.
 
 ## Build
 
@@ -39,7 +40,9 @@ redacted. By default the launcher publishes zero ports. Add
 ## Verification limits
 
 On Kong 3.15 the internal-ctx adapter for `ai-prompt-guard` reports `unknown`
-until it is re-verified. The live Konnect check used bind mounts. Verification
-of the packaged image and launcher covered local startup and dry-run output,
-respectively. Routing traffic through the packaged Konnect data plane and
-running the full evaluator stack with it remain unverified.
+until it is re-verified. The packaged image and launcher were checked against a
+control plane with the plugin schemas registered and zero routes: the check
+covers plugin loading and config sync, read from the data plane's log. The
+Konnect console was not read for that run. Routing traffic through the packaged
+Konnect data plane and running the full evaluator stack with it remain
+unverified.

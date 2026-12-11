@@ -337,7 +337,7 @@ With `bedrock`, set `BEDROCK_MODEL_ID` and `AWS_REGION`; the data stays in your 
 |---|---|
 | Self-hosted Kong (OSS or Enterprise), DB-less or hybrid | Yes. Tested on Kong Gateway 3.10 |
 | Konnect with your own data plane (hybrid) | Yes: upload the schemas (`scripts/konnect-upload-schema.sh`) and run this image as the data plane. Run end to end once with the verdict fixtures (2026-12-11, data plane 3.10.0.19); the full evaluator stack has not been run there |
-| Konnect AI Gateway with your own data plane | Kong 3.15.0.6 startup verified locally and Konnect sync verified with bind-mounted plugins. The `ai-prompt-guard` internal-ctx adapter reports `unknown`. See [setup and verification limits](docs/konnect-ai-gateway.md). |
+| Konnect AI Gateway with your own data plane | The packaged image, started by `scripts/konnect-dp-up.sh`, loaded the plugins on Kong 3.15.0.6 and synced with a Konnect control plane. No traffic was routed through it. The `ai-prompt-guard` internal-ctx adapter reports `unknown`. See [setup and verification limits](docs/konnect-ai-gateway.md). |
 | Konnect Dedicated Cloud Gateway | Needs each plugin as a single handler + schema; the head plugin is not packaged that way yet |
 | Konnect Serverless | No. Custom plugins are not supported there |
 
