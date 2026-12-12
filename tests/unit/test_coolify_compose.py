@@ -61,3 +61,9 @@ def test_the_live_demo_button_is_off_until_it_is_given_a_route_and_its_access_ke
     assert env["LIVE_DEMO_URL"] == "${LIVE_DEMO_URL:-}"
     assert env["LIVE_DEMO_APIKEY"] == "${LIVE_DEMO_APIKEY:-}"
     assert not any(key.startswith("LIVE_DEMO_") for key in SERVICES["gateway"]["environment"])
+
+
+def test_the_gateway_reaches_the_collector_through_a_vault_reference_with_the_ingest_token():
+    """http-log in Konnect points at {vault://<vault>/ingest-endpoint}; the token never sits in Konnect."""
+    endpoint = SERVICES["gateway"]["environment"]["KOE_SECRET_INGEST_ENDPOINT"]
+    assert endpoint == "http://kong:${INGEST_TOKEN:?}@collector:8000/ingest/kong"

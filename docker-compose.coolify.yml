@@ -31,6 +31,9 @@ services:
       # read by an env vault in Konnect with prefix KOE_SECRET_, as {vault://<vault>/kimi-authorization}: the whole
       # Authorization header for the model provider ("Bearer sk-..."), so the key is never stored in Konnect
       KOE_SECRET_KIMI_AUTHORIZATION: ${KOE_SECRET_KIMI_AUTHORIZATION:-}
+      # where the http-log policy sends the observer's records, read in Konnect as {vault://<vault>/ingest-endpoint}:
+      # the collector inside this compose network, with its ingest token as basic-auth userinfo
+      KOE_SECRET_INGEST_ENDPOINT: http://kong:${INGEST_TOKEN:?}@collector:8000/ingest/kong
     expose:
       - "8000"
     depends_on:
