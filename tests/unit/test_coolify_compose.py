@@ -54,3 +54,10 @@ def test_the_model_key_reaches_only_the_gateway_and_has_no_default():
     env = SERVICES["gateway"]["environment"]
     assert env["KOE_SECRET_KIMI_AUTHORIZATION"] == "${KOE_SECRET_KIMI_AUTHORIZATION:-}"
     assert not any(key.startswith("KOE_SECRET_") for key in SERVICES["collector"]["environment"])
+
+
+def test_the_live_demo_button_is_off_until_it_is_given_a_route_and_its_access_key():
+    env = SERVICES["collector"]["environment"]
+    assert env["LIVE_DEMO_URL"] == "${LIVE_DEMO_URL:-}"
+    assert env["LIVE_DEMO_APIKEY"] == "${LIVE_DEMO_APIKEY:-}"
+    assert not any(key.startswith("LIVE_DEMO_") for key in SERVICES["gateway"]["environment"])

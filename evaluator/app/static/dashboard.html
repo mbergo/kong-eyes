@@ -85,6 +85,7 @@ pre { overflow-x: auto; padding: 12px 14px; border: 1px solid var(--border); bor
   <div class="seg" id="win" role="group" aria-label="Time window"></div>
   <span id="stamp"></span>
   <div class="sp"></div>
+  <button class="btn" id="live" type="button" aria-pressed="false" hidden></button><span class="small muted" id="livesub" role="status"></span>
   <nav aria-label="Pages"><a href="chain" id="nav3d">3D live flow</a><a href="demo">Demo console</a><a href="#connect" id="navconnect">Connect your Kong</a><a href="logout" id="signout" hidden>Sign out</a></nav>
 </header>
 <div class="page">
@@ -352,6 +353,21 @@ function load() {
 function gateways() { get("api/gateways").then(function (d) { GW = d.gateways; if (st.editing) return; rail(); where(); }).catch(function () {}); }
 $("pause").onclick = function () { st.paused = !st.paused; this.setAttribute("aria-pressed", st.paused ? "true" : "false"); this.textContent = st.paused ? "Resume the list" : "Pause the list"; if (!st.paused) loadReqs(); };
 $("navconnect").onclick = function () { tab("connect"); };
+// the live demo: a fixed set of made-up prompts sent through the real model route (hidden unless the collector has it set up)
+function live(s) {
+  var b = $("live"); b.hidden = !s.enabled; if (!s.enabled) return;
+  b.textContent = (s.running ? "Stop the " : "Start the ") + s.label + " demo"; b.setAttribute("aria-pressed", s.running ? "true" : "false");
+  var codes = Object.keys(s.status).sort().map(function (k) { return s.status[k] + " answered " + k; }).join(", ");
+  $("livesub").textContent = s.running ? s.sent + " of " + s.limit + " prompts sent" + (codes ? " (" + codes + ")" : "")
+    : (s.note || (s.sent ? s.sent + " prompts sent" + (codes ? " (" + codes + ")" : "") : ""));
+  clearTimeout(live.t); if (s.running) live.t = setTimeout(function () { get("api/live-demo").then(live).catch(function () {}); }, 2000);
+}
+$("live").addEventListener("click", function () {
+  var on = this.getAttribute("aria-pressed") !== "true";
+  fetch("api/live-demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ running: on }) })
+    .then(function (r) { return r.json(); }).then(live).catch(function () { $("livesub").textContent = "The demo did not answer. Try again."; });
+});
+get("api/live-demo").then(live).catch(function () {});
 get("api/session").then(function (s) { if (s.sign_in) $("signout").hidden = false; }).catch(function () {});
 get("api/connect").then(function (c) {
   var run = "bin/koe connect \\\n  --ingest-url " + c.ingest_url + (c.ingest_token ? " \\\n  --ingest-token " + c.ingest_token : ""), clone = "git clone https://github.com/mbergo/kong-eyes && cd kong-eyes\n";

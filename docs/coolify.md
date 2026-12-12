@@ -27,6 +27,7 @@
 | `RUNNER_TOKEN` | a random string |
 | `FRONT_DOOR_USER`, `FRONT_DOOR_HASH`, `FRONT_DOOR_SECRET` | the sign-in name, its password hash and a random signing secret |
 | `KONG_PLUGINS` (optional) | override when you generate more probes with `scripts/gen-probes.sh` |
+| `LIVE_DEMO_URL` and `LIVE_DEMO_APIKEY` (optional) | turn on the **Start the Kimi demo** button on the dashboard. The URL is the model route as the collector reaches it inside the compose network, `http://gateway:8000/kimi/chat/completions`; the key is the access key of that route (the consumer's `apikey`), not the provider key. The button sends ten made-up prompts in a fixed order, one every 4 seconds, with short answers, and stops by itself after 60 requests. It spends the provider's quota |
 | `KOE_SECRET_KIMI_AUTHORIZATION` (optional) | the whole `Authorization` header for the model provider, `Bearer sk-...`. An env vault in Konnect with prefix `KOE_SECRET_` reads it as `{vault://<vault>/kimi-authorization}`, so the key is never stored in Konnect |
 
 The password hash has the form `pbkdf2:<iterations>:<salt hex>:<hash hex>` and comes from `hash_password` in

@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
 from . import adjudicate as adj
-from . import api, demo, frontdoor, gateways, ingest, labels, metrics, passive, translate
+from . import api, demo, frontdoor, gateways, ingest, labels, livedemo, metrics, passive, translate
 from .exporters import metrics_hooks
 from .exporters.otlp import OtlpConfig, OtlpLogs
 from .exporters.splunk import SplunkConfig, SplunkHEC
@@ -527,6 +527,7 @@ labels.on_change = lambda: _SUMMARIES.clear()
 # separate, demo-only console (404 unless DEMO_CONSOLE=true); see demo.py
 demo.translate_now = passive_translate
 app.include_router(demo.router)
+app.include_router(livedemo.router)   # the Start button on the dashboard; off unless LIVE_DEMO_URL is set
 
 
 RETENTION_HOURS = float(os.environ.get("RETENTION_HOURS", "24") or 24)

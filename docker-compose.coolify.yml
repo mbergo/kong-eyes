@@ -56,6 +56,12 @@ services:
       PASSIVE_WINDOW_S: ${PASSIVE_WINDOW_S:-900}
       RETENTION_HOURS: ${RETENTION_HOURS:-24}
       DEMO_CONSOLE: "false"
+      # the Start button on the dashboard: sends a fixed set of made-up prompts through the model route, as a client.
+      # Both empty leaves the button hidden. The key is the access key of the route, not the model provider key.
+      LIVE_DEMO_URL: ${LIVE_DEMO_URL:-}
+      LIVE_DEMO_APIKEY: ${LIVE_DEMO_APIKEY:-}
+      LIVE_DEMO_MODEL: ${LIVE_DEMO_MODEL:-kimi}
+      LIVE_DEMO_LABEL: ${LIVE_DEMO_LABEL:-Kimi}
       # the sign-in page: without all three the dashboard would be open, so the deploy refuses to start
       FRONT_DOOR_USER: ${FRONT_DOOR_USER:?}
       FRONT_DOOR_HASH: ${FRONT_DOOR_HASH:?}
