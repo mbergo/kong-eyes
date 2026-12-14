@@ -9,6 +9,7 @@ RUN mkdir /plugins && \
     for d in /src/gro-probe-*; do \
       if [ -d "$d" ]; then cp -r "$d" /plugins/; fi; \
     done && \
+    if [ -d /src/ai-jev-guard ]; then cp -r /src/ai-jev-guard /plugins/; fi && \
     if [ "$INSTALL_FIXTURES" = "1" ]; then \
       cp -r /src/fixture-input-guard /src/fixture-output-guard /plugins/ && \
       for d in /src/*; do \

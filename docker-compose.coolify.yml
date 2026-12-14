@@ -25,12 +25,15 @@ services:
       KONG_CLUSTER_CERT: ${KONG_CLUSTER_CERT:?}
       KONG_CLUSTER_CERT_KEY: ${KONG_CLUSTER_CERT_KEY:?}
       # must name every plugin the control plane configures; add probes generated with scripts/gen-probes.sh
-      KONG_PLUGINS: ${KONG_PLUGINS:-bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts,gro-probe-750,gro-probe-765,gro-probe-773}
+      KONG_PLUGINS: ${KONG_PLUGINS:-bundled,guardrail-observer,guardrail-observer-tail,guardrail-observer-verdicts,gro-probe-750,gro-probe-765,gro-probe-773,ai-jev-guard}
       KONG_PROXY_LISTEN: 0.0.0.0:8000
       KONG_STATUS_LISTEN: 127.0.0.1:8100
       # read by an env vault in Konnect with prefix KOE_SECRET_, as {vault://<vault>/kimi-authorization}: the whole
       # Authorization header for the model provider ("Bearer sk-..."), so the key is never stored in Konnect
       KOE_SECRET_KIMI_AUTHORIZATION: ${KOE_SECRET_KIMI_AUTHORIZATION:-}
+      # the key of the decision model behind the ai-jev-guard policy (Gemini Decisions API), read in Konnect as
+      # {vault://<vault>/decision-api-key}
+      KOE_SECRET_DECISION_API_KEY: ${KOE_SECRET_DECISION_API_KEY:-}
       # where the http-log policy sends the observer's records, read in Konnect as {vault://<vault>/ingest-endpoint}:
       # the collector inside this compose network, with its ingest token as basic-auth userinfo
       KOE_SECRET_INGEST_ENDPOINT: http://kong:${INGEST_TOKEN:?}@collector:8000/ingest/kong

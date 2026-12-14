@@ -30,6 +30,7 @@
 | `LIVE_DEMO_URL` and `LIVE_DEMO_APIKEY` (optional) | turn on the **Start the Kimi demo** button on the dashboard. The URL is the model route as the collector reaches it inside the compose network, `http://gateway:8000/kimi/chat/completions`; the key is the access key of that route (the consumer's `apikey`), not the provider key. The button sends ten made-up prompts in a fixed order, one every 4 seconds, with short answers, and stops by itself after 60 requests. It spends the provider's quota |
 | (nothing to set) `KOE_SECRET_INGEST_ENDPOINT` | built by the compose file from `INGEST_TOKEN`: the collector's address with the token, for the `http-log` policy to read as `{vault://<vault>/ingest-endpoint}` |
 | `KOE_SECRET_KIMI_AUTHORIZATION` (optional) | the whole `Authorization` header for the model provider, `Bearer sk-...`. An env vault in Konnect with prefix `KOE_SECRET_` reads it as `{vault://<vault>/kimi-authorization}`, so the key is never stored in Konnect |
+| `KOE_SECRET_DECISION_API_KEY` (optional) | the API key of the decision model behind an `ai-jev-guard` policy (Gemini Decisions API or TypeSafe Jev), read in Konnect as `{vault://<vault>/decision-api-key}` |
 
 The password hash has the form `pbkdf2:<iterations>:<salt hex>:<hash hex>` and comes from `hash_password` in
 `evaluator/app/frontdoor.py`. `scripts/front-door-user.sh` is for installs that keep a `.env` on the host; on
