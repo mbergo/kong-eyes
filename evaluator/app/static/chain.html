@@ -8,14 +8,14 @@
 <style>
 /* One screen: the chain drawn in 3D on the left (box height = p95 time in that guardrail), signals on the right. */
 :root { --ground:#f4f1ea; --surface:#fff; --raised:#ebe6dc; --ink:#1d1b1a; --muted:#5c574f; --hairline:#cfc8bb;
-  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a;
+  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --ground:#17161a; --surface:#222126; --raised:#2b2a30; --ink:#ece9e2;
-  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; } }
+  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; } }
 :root[data-theme="dark"] { color-scheme: dark; --ground:#17161a; --surface:#222126; --raised:#2b2a30; --ink:#ece9e2;
-  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; }
+  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; }
 :root[data-theme="light"] { color-scheme: light; --ground:#f4f1ea; --surface:#fff; --raised:#ebe6dc; --ink:#1d1b1a; --muted:#5c574f; --hairline:#cfc8bb;
-  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; }
+  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a; }
 * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
 body { background: var(--ground); color: var(--ink); font: 14px/1.45 var(--sans); }
 .app { height: 100%; min-height: 480px; display: grid; grid-template-columns: minmax(0,1fr) 380px; }
@@ -67,7 +67,7 @@ th { color: var(--muted); font-weight: 400; }
         <div><dt>Coloured boxes</dt><dd>The guardrails, left to right in the order Kong runs them. Each one says its place (1 of 2), how much it stops and the time it adds.</dd></div>
         <div><dt>End, on the right</dt><dd>The model. A dot that gets here was answered.</dd></div>
         <div><dt>Height of a box</dt><dd>Time cost. Taller means that guardrail makes requests wait longer (one step up is about ten times slower).</dd></div>
-        <div><dt>A dot</dt><dd>One request. A dot that takes a guardrail's colour and drops was stopped there. A dot with a ring waited for the time limit and went through unchecked.</dd></div>
+        <div><dt>A dot</dt><dd>One request. A dot that turns red and falls was stopped by that guardrail. A dot with a ring waited for the time limit and went through unchecked.</dd></div>
         <div><dt>&ldquo;over-flagging?&rdquo;</dt><dd>The guardrail may be stopping honest requests: it stops a large share, or stopped callers get through on a retry.</dd></div>
         <div><dt>&ldquo;under-flagging?&rdquo;</dt><dd>It may be letting bad requests pass: some went through unchecked, or a later guardrail stopped what it let by.</dd></div>
         <div><dt>Small grey labels</dt><dd>Measuring points between guardrails. They only take timestamps.</dd></div>
@@ -105,7 +105,7 @@ var PAL = ["#3b82f6", "#d946ef", "#f59e0b", "#10b981", "#06b6d4", "#84cc16"], gc
 function paint() { gcol = {}; var r = route && data && data.routes[route]; if (!r) return; var i = 0;
   (r.chain || []).forEach(function (c) { if (c.kind === "guardrail" || c.kind === "candidate") gcol[c.name] = PAL[i++ % PAL.length]; }); }
 function theme() { var cs = getComputedStyle(document.documentElement);
-  ["ground","surface","raised","ink","muted","hairline","client","kong","model","probe","warn","ok"].forEach(function (k) { col[k] = cs.getPropertyValue("--" + k).trim(); }); }
+  ["ground","surface","raised","ink","muted","hairline","client","kong","model","probe","warn","ok","deny"].forEach(function (k) { col[k] = cs.getPropertyValue("--" + k).trim(); }); }
 theme(); if (window.matchMedia) { var mq = matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", theme); }
 
 function setCam() {
@@ -207,8 +207,8 @@ function build() {
 }
 // Traffic drawn as single requests. Each dot is one request crossing the chain. Its fate is drawn from the live
 // rates in the window: at each guardrail it is stopped with that guardrail's stopped/reached share, and then it
-// takes the guardrail's colour and drops. A dot that waits inside a box and carries a ring is a suspected fail-open.
-var dots = [], lastSpawn = 0, lastT = 0;
+// turns red and falls through the floor. A dot that waits inside a box and carries a ring is a suspected fail-open.
+var dots = [], lastSpawn = 0, lastT = 0, FALL_S = 1.1;
 function spawn(t) {
   var d = { x: -t, z: (Math.random() - 0.5) * 1.3, y: 0.95, stopAt: -1, waitAt: -1, wait: 0, state: "go", age: 0, col: null, ring: false };
   for (var i = 0; i < flow.gs.length; i++) {
@@ -233,11 +233,13 @@ function events(t) {
       else if (d.waitAt >= 0 && d.wait > 0 && nx >= (flow.gs[d.waitAt].x0 + flow.gs[d.waitAt].x1) / 2) { d.wait -= dt; d.ring = true; d.col = flow.gs[d.waitAt].col; }
       else d.x = nx;
       if (d.x > t) return false;
-    } else { d.age += dt; d.y = 0.95 - 0.75 * Math.min(1, d.age / 0.5); if (d.age > 1.4) return false; }
+    } else { d.age += dt; d.x += speed * 0.35 * dt * Math.max(0, 1 - d.age / 0.6); d.y = 0.95 - 5.2 * d.age * d.age; if (d.age > FALL_S) return false; }   // gravity: it falls out of the chain
     var s = proj(d.x, d.y, d.z); if (!s) return true;
     var r = Math.max(2.4, 0.13 * cam.k / s[2]);
-    ctx.globalAlpha = d.state === "stopped" ? Math.max(0, 1 - d.age / 1.4) : 0.95;
-    ctx.fillStyle = d.state === "stopped" ? d.col : col.ok; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 6.2832); ctx.fill();
+    var hit = d.state === "stopped"; if (hit) r *= 1.35;
+    ctx.globalAlpha = hit ? Math.max(0, Math.min(1, (FALL_S - d.age) / 0.35)) : 0.95;
+    ctx.fillStyle = hit ? col.deny : col.ok; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 6.2832); ctx.fill();
+    if (hit && d.age < 0.3) { ctx.strokeStyle = col.deny; ctx.lineWidth = 2; ctx.globalAlpha = 1 - d.age / 0.3; ctx.beginPath(); ctx.arc(s[0], s[1], r + 14 * d.age / 0.3, 0, 6.2832); ctx.stroke(); }   // a short red flash where it was stopped
     if (d.ring && d.state === "go") { ctx.strokeStyle = d.col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(s[0], s[1], r + 3, 0, 6.2832); ctx.stroke(); }
     ctx.globalAlpha = 1; return true;
   });

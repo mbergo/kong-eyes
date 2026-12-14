@@ -46,3 +46,21 @@ covers plugin loading and config sync, read from the data plane's log. The
 Konnect console was not read for that run. Routing traffic through the packaged
 Konnect data plane and running the full evaluator stack with it remain
 unverified.
+
+## Observing the decision-model guardrail (`ai-jev-guard`)
+
+`ai-jev-guard` runs at priority 776, alone between the head plugin (790) and the first probe (773), so its
+decision is read from position: no change to the plugin or the data plane image.
+
+On the `kong-eyes-demo` gateway the model `decisions` (`/decisions`) carries these policies:
+`decision-guard`, `koe-observer`, `koe-probe-773`, `koe-probe-765`, `koe-tail`, `koe-verdicts`,
+`koe-collector-log`. Two policies name the guardrail:
+
+- `koe-observer`: `guardrail_plugins: [ai-jev-guard]`, so the route shows it as a declared guardrail.
+- `koe-verdicts`: `guardrails` has `{ name: ai-jev-guard, stage: input, mode: block, timeout_ms: 8000 }`,
+  and `block_reason_fields` includes `message`. The block answer is
+  `{"message": "Blocked by guardrail: <rule>"}`: it names the rule and never repeats the prompt.
+
+Checked on 2026-12-14 with eight prompts through `/decisions`: five recorded as `deny`, three as `allow`,
+each block with its rule name. A rule switched to Detect lets the request through, which is recorded as
+`allow`: the per-rule Detect decision is not read by kong-eyes.
