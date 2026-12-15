@@ -93,11 +93,22 @@ var col = {}, W = 1, H = 1, cam = {}, view = { theta: -0.3, phi: 1.0, dist: 46, 
 var data = null, route = null, boxes = [], labels = [], GWS = [];
 function whereLine() {
   var gw = GWS.filter(function (g) { return g.routes.some(function (r) { return r.name === route; }); })[0], rr = gw && gw.routes.filter(function (r) { return r.name === route; })[0];
-  $("where").textContent = route ? "Gateway: " + (gw ? gw.name : "(not identified yet)") + ". Route: " + route + ". Model: " + (rr && rr.models.length ? rr.models.join(", ") : "none seen yet") + "." : "";
+  // when the route last saw a request, on this page's clock; undefined while the gateway list does not know the route
+  lastReqAt = rr && typeof rr.seconds_since_last === "number" ? performance.now() / 1000 - rr.seconds_since_last : undefined;
+  var idle = trafficQuiet(performance.now() / 1000, lastReqAt, IDLE_S); wasQuiet = idle;
+  $("where").textContent = route ? "Gateway: " + (gw ? gw.name : "(not identified yet)") + ". Route: " + route + ". Model: " + (rr && rr.models.length ? rr.models.join(", ") : "none seen yet") + "."
+    + (idle ? " No requests right now: the flow is paused and starts again with the next request." : "") : "";
 }
 // ?window_s=60&poll_s=2 makes the numbers follow the traffic closely (for demos); the defaults suit monitoring
 var QS = new URLSearchParams(location.search), WINDOW_S = Math.max(10, +QS.get("window_s") || 300), POLL_S = Math.max(1, +QS.get("poll_s") || 10);
 route = QS.get("route") || null;                       // a gateway box on the dashboard links here with its route
+// The dots stop when the requests stop. The window numbers stay on the boxes, but no new dot is drawn once the route
+// has been silent for IDLE_S; the dots already crossing finish their way. A silence shorter than one poll cannot be
+// told from traffic, so IDLE_S is never below the poll interval. A request is only seen once it has finished, and a
+// served one takes the model a few seconds, so the default is at least 8 s: shorter, and the flow would pause between
+// two slow requests of the same run. ?idle_s=N sets it.
+var IDLE_S = Math.max(POLL_S + 1, +QS.get("idle_s") || Math.max(POLL_S + 3, 8)), lastReqAt, wasQuiet = false;
+function trafficQuiet(now, lastAt, idleS) { return typeof lastAt === "number" && now - lastAt > idleS; }   // unknown last request: not quiet
 var LBL = {}; function L(n) { return LBL[n] || n; }      // names people gave the guardrails
 // one colour per guardrail, used for its box outline, its label and its table row; colour is never a fill
 var flow = { req: 0, gs: [] }, STILL = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -225,7 +236,8 @@ function events(t) {
   var now = performance.now() / 1000, dt = Math.min(0.1, now - (lastT || now)); lastT = now;
   var speed = (2 * t) / 5.5;                                   // a request crosses the whole chain in about 5.5 s
   var gap = Math.max(0.05, Math.min(0.5, 0.9 / Math.sqrt(1 + flow.req / WINDOW_S)));       // seconds between dots, from requests per second
-  if (flow.req && now - lastSpawn > gap && dots.length < 160) { lastSpawn = now; spawn(t); }
+  var idle = trafficQuiet(now, lastReqAt, IDLE_S); if (idle !== wasQuiet) whereLine();       // say so when the flow pauses or resumes
+  if (flow.req && !idle && now - lastSpawn > gap && dots.length < 160) { lastSpawn = now; spawn(t); }
   dots = dots.filter(function (d) {
     if (d.state === "go") {
       var nx = d.x + speed * dt;
