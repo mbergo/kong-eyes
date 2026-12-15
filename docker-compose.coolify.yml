@@ -71,6 +71,8 @@ services:
       # the sign-in page: without all three the dashboard would be open, so the deploy refuses to start
       FRONT_DOOR_USER: ${FRONT_DOOR_USER:?}
       FRONT_DOOR_HASH: ${FRONT_DOOR_HASH:?}
+      # more people who can sign in, as "name=hash;name=hash" (optional)
+      FRONT_DOOR_USERS: ${FRONT_DOOR_USERS:-}
       FRONT_DOOR_SECRET: ${FRONT_DOOR_SECRET:?}
     volumes:
       - collector-data:/data
