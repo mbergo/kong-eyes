@@ -90,6 +90,22 @@ function plugin:access(conf)
       question = rule.when and rule.when.question,
     })
 
+    if rule.action == "tag" then
+      -- Alert only: the request goes on, and the detection is announced to guardrail-observer through the
+      -- ctx-events contract (ngx.ctx.guardrail_events), so a let-through that raised a flag can be told
+      -- from a clean pass.
+      local question = rule.when and rule.when.question
+      ngx.update_time()
+      local evs = ngx.ctx.guardrail_events or {}
+      evs[#evs + 1] = {
+        guardrail = NAME, stage = "input", verdict = "detect", mode = "detect", action = "none",
+        ts_ms = math.floor(ngx.now() * 1000),
+        reason = "flagged by " .. tostring(question) .. " and let through (alert only)",
+        evidence = { question = question },
+      }
+      ngx.ctx.guardrail_events = evs
+    end
+
     if rule.action == "block" then
       return kong.response.exit(rule.status or 400, {
         message = rule.message or "blocked by ai-jev-guard",

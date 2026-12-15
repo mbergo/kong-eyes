@@ -8,14 +8,14 @@
 <style>
 /* One screen: the chain drawn in 3D on the left (box height = p95 time in that guardrail), signals on the right. */
 :root { --ground:#f4f1ea; --surface:#fff; --raised:#ebe6dc; --ink:#1d1b1a; --muted:#5c574f; --hairline:#cfc8bb;
-  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a;
+  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a; --flag:#d9a400;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --ground:#17161a; --surface:#222126; --raised:#2b2a30; --ink:#ece9e2;
-  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; } }
+  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; --flag:#ffd43b; } }
 :root[data-theme="dark"] { color-scheme: dark; --ground:#17161a; --surface:#222126; --raised:#2b2a30; --ink:#ece9e2;
-  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; }
+  --muted:#aaa49b; --hairline:#3a383f; --client:#8db2ea; --kong:#4fc9bb; --model:#bf9cec; --probe:#a2aeba; --warn:#ff8d68; --ok:#6fd296; --deny:#ff4b4b; --flag:#ffd43b; }
 :root[data-theme="light"] { color-scheme: light; --ground:#f4f1ea; --surface:#fff; --raised:#ebe6dc; --ink:#1d1b1a; --muted:#5c574f; --hairline:#cfc8bb;
-  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a; }
+  --client:#2f5d9f; --kong:#0b6f66; --model:#67409a; --probe:#46525e; --warn:#b8401f; --ok:#1f6b3a; --deny:#d11a1a; --flag:#d9a400; }
 * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
 body { background: var(--ground); color: var(--ink); font: 14px/1.45 var(--sans); }
 .app { height: 100%; min-height: 480px; display: grid; grid-template-columns: minmax(0,1fr) 380px; }
@@ -67,7 +67,7 @@ th { color: var(--muted); font-weight: 400; }
         <div><dt>Coloured boxes</dt><dd>The guardrails, left to right in the order Kong runs them. Each one says its place (1 of 2), how much it stops and the time it adds.</dd></div>
         <div><dt>End, on the right</dt><dd>The model. A dot that gets here was answered.</dd></div>
         <div><dt>Height of a box</dt><dd>Time cost. Taller means that guardrail makes requests wait longer (one step up is about ten times slower).</dd></div>
-        <div><dt>A dot</dt><dd>One request. A dot that turns red and falls was stopped by that guardrail. A dot with a ring waited for the time limit and went through unchecked.</dd></div>
+        <div><dt>A dot</dt><dd>One request, drawn when it finishes. Green went straight through. Yellow went through, but a guardrail set to alert only raised a flag. A dot that turns red and falls was stopped by that guardrail. A dot with a ring waited for the time limit and went through unchecked.</dd></div>
         <div><dt>&ldquo;over-flagging?&rdquo;</dt><dd>The guardrail may be stopping honest requests: it stops a large share, or stopped callers get through on a retry.</dd></div>
         <div><dt>&ldquo;under-flagging?&rdquo;</dt><dd>It may be letting bad requests pass: some went through unchecked, or a later guardrail stopped what it let by.</dd></div>
         <div><dt>Small grey labels</dt><dd>Measuring points between guardrails. They only take timestamps.</dd></div>
@@ -116,7 +116,7 @@ var PAL = ["#3b82f6", "#d946ef", "#f59e0b", "#10b981", "#06b6d4", "#84cc16"], gc
 function paint() { gcol = {}; var r = route && data && data.routes[route]; if (!r) return; var i = 0;
   (r.chain || []).forEach(function (c) { if (c.kind === "guardrail" || c.kind === "candidate") gcol[c.name] = PAL[i++ % PAL.length]; }); }
 function theme() { var cs = getComputedStyle(document.documentElement);
-  ["ground","surface","raised","ink","muted","hairline","client","kong","model","probe","warn","ok","deny"].forEach(function (k) { col[k] = cs.getPropertyValue("--" + k).trim(); }); }
+  ["ground","surface","raised","ink","muted","hairline","client","kong","model","probe","warn","ok","deny","flag"].forEach(function (k) { col[k] = cs.getPropertyValue("--" + k).trim(); }); }
 theme(); if (window.matchMedia) { var mq = matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", theme); }
 
 function setCam() {
@@ -201,7 +201,7 @@ function build() {
     else if (c.kind === "candidate") { h = 0.7; sub = "found on the route, not declared"; }
     else { h = 0.8; }
     var edge = c.kind === "guardrail" || c.kind === "candidate" ? (gcol[c.name] || col.kong) : c.kind === "router" || c.kind === "end2" ? col.model : c.kind === "probe" ? col.probe : col.client;
-    if ((c.kind === "guardrail" || c.kind === "candidate") && g) flow.gs.push({ x0: x, x1: x + w, col: edge, reached: g.reached || 0, stopped: (g.blocked || 0) + (g.enforced_inline || 0), failopen: g.fail_open_suspects || 0 });
+    if ((c.kind === "guardrail" || c.kind === "candidate") && g) flow.gs.push({ name: c.name, label: c.label || c.name, x0: x, x1: x + w, col: edge, reached: g.reached || 0, stopped: (g.blocked || 0) + (g.enforced_inline || 0), failopen: g.fail_open_suspects || 0 });
     boxes.push({ x0: x, x1: x + w, y0: 0.3, y1: 0.3 + h, z0: c.kind === "probe" ? -1.6 : -1.1, z1: c.kind === "probe" ? 1.6 : 1.1, edge: edge,
                  fill: null, alpha: 1, lw: warn[c.name] ? 3 : c.kind === "probe" ? 1 : 1.8 });
     var el = document.createElement("div"); el.className = "lbl" + (c.kind === "probe" ? " probe" : "") + (warn[c.name] ? " warn" : "");
@@ -216,18 +216,39 @@ function build() {
   view.dist = Math.max(22, total * 1.08 / (0.536 * (W / H)));
   boxes.total = total;
 }
-// Traffic drawn as single requests. Each dot is one request crossing the chain. Its fate is drawn from the live
-// rates in the window: at each guardrail it is stopped with that guardrail's stopped/reached share, and then it
-// turns red and falls through the floor. A dot that waits inside a box and carries a ring is a suspected fail-open.
-var dots = [], lastSpawn = 0, lastT = 0, FALL_S = 1.1;
-function spawn(t) {
-  var d = { x: -t, z: (Math.random() - 0.5) * 1.3, y: 0.95, stopAt: -1, waitAt: -1, wait: 0, state: "go", age: 0, col: null, ring: false };
-  for (var i = 0; i < flow.gs.length; i++) {
-    var g = flow.gs[i]; if (!g.reached) continue;
-    if (Math.random() < g.stopped / g.reached) { d.stopAt = i; break; }
-    if (d.waitAt < 0 && g.failopen && Math.random() < g.failopen / g.reached) { d.waitAt = i; d.wait = 0.9; }
+// Traffic drawn request by request. Every request the gateway finished becomes exactly one dot, taken from
+// /api/requests: a served request crosses the whole chain in green; a stopped one turns red and falls through the
+// floor at the guardrail that stopped it; one that a guardrail only flagged (alert only) crosses in yellow; one
+// that waited for the time limit carries a ring. Nothing is drawn from
+// rates, so what moves here is what was just sent. A request is only known once it has finished.
+var dots = [], lastSpawn = 0, lastT = 0, FALL_S = 1.1, seen = null, seenRoute = null, queue = [], REQ_POLL_MS = Math.max(500, +QS.get("req_poll_ms") || 1000);
+function freshRequests(list, known) {                        // the requests not drawn yet, oldest first; marks them as known
+  var out = []; (list || []).forEach(function (r) { if (r && r.id && !known[r.id]) { known[r.id] = true; out.push(r); } });
+  return out.sort(function (x, y) { return (x.at_ms || 0) - (y.at_ms || 0); });
+}
+function fateOf(req, gs) {                                   // where this request's dot stops (-1: it is served) and where it waits
+  var at = function (n) { for (var i = 0; i < gs.length; i++) if (n && (gs[i].name === n || gs[i].label === n)) return i; return -1; };
+  var out = { stopAt: -1, waitAt: -1, flagged: false }, res = String(req.result || "");
+  (req.decisions || []).forEach(function (d) { if (d.suspected_fail_open && out.waitAt < 0) out.waitAt = at(d.guardrail) >= 0 ? at(d.guardrail) : at(d.label); });
+  if (res.indexOf("stopped") === 0) {
+    out.stopAt = at(req.stopped_by);
+    if (out.stopAt < 0) (req.decisions || []).forEach(function (d) { if (out.stopAt < 0 && d.action === "block") out.stopAt = at(d.guardrail) >= 0 ? at(d.guardrail) : at(d.label); });
+    if (out.stopAt < 0 && gs.length) out.stopAt = 0;         // stopped by something that is not drawn: it falls at the first guardrail
   }
-  dots.push(d);
+  else out.flagged = !!(req.flagged && req.flagged.length);  // alert only: a guardrail raised a flag and let it through
+  return out;
+}
+function spawn(t, req) {
+  var f = fateOf(req, flow.gs);
+  dots.push({ x: -t, z: (Math.random() - 0.5) * 1.3, y: 0.95, stopAt: f.stopAt, waitAt: f.waitAt, flagged: f.flagged, wait: f.waitAt >= 0 ? 0.9 : 0, state: "go", age: 0, col: null, ring: false });
+}
+function pollRequests() {
+  if (!route) return; var asked = route;
+  fetch("api/requests?limit=200&route=" + encodeURIComponent(asked)).then(function (r) { return r.json(); }).then(function (d) {
+    if (asked !== route) return;
+    if (seen === null || seenRoute !== asked) { seen = {}; seenRoute = asked; queue = []; freshRequests(d.requests, seen); return; }   // what was there before the page opened is not replayed
+    var fresh = freshRequests(d.requests, seen); if (fresh.length) { lastReqAt = performance.now() / 1000; queue = queue.concat(fresh).slice(-300); }
+  }).catch(function () {});
 }
 function events(t) {
   var p = proj(-t, 0.95, 0), q = proj(t, 0.95, 0);
@@ -235,9 +256,8 @@ function events(t) {
   if (STILL) return;
   var now = performance.now() / 1000, dt = Math.min(0.1, now - (lastT || now)); lastT = now;
   var speed = (2 * t) / 5.5;                                   // a request crosses the whole chain in about 5.5 s
-  var gap = Math.max(0.05, Math.min(0.5, 0.9 / Math.sqrt(1 + flow.req / WINDOW_S)));       // seconds between dots, from requests per second
   var idle = trafficQuiet(now, lastReqAt, IDLE_S); if (idle !== wasQuiet) whereLine();       // say so when the flow pauses or resumes
-  if (flow.req && !idle && now - lastSpawn > gap && dots.length < 160) { lastSpawn = now; spawn(t); }
+  if (queue.length && now - lastSpawn > 0.09) { lastSpawn = now; spawn(t, queue.shift()); }      // one dot per finished request, a burst spread out so each can be told apart
   dots = dots.filter(function (d) {
     if (d.state === "go") {
       var nx = d.x + speed * dt;
@@ -250,7 +270,7 @@ function events(t) {
     var r = Math.max(2.4, 0.13 * cam.k / s[2]);
     var hit = d.state === "stopped"; if (hit) r *= 1.35;
     ctx.globalAlpha = hit ? Math.max(0, Math.min(1, (FALL_S - d.age) / 0.35)) : 0.95;
-    ctx.fillStyle = hit ? col.deny : col.ok; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = hit ? col.deny : d.flagged ? col.flag : col.ok; ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 6.2832); ctx.fill();
     if (hit && d.age < 0.3) { ctx.strokeStyle = col.deny; ctx.lineWidth = 2; ctx.globalAlpha = 1 - d.age / 0.3; ctx.beginPath(); ctx.arc(s[0], s[1], r + 14 * d.age / 0.3, 0, 6.2832); ctx.stroke(); }   // a short red flash where it was stopped
     if (d.ring && d.state === "go") { ctx.strokeStyle = d.col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(s[0], s[1], r + 3, 0, 6.2832); ctx.stroke(); }
     ctx.globalAlpha = 1; return true;
@@ -302,7 +322,7 @@ canvas.addEventListener("pointermove", function (e) { if (!drag) return; view.th
 canvas.addEventListener("pointerup", function () { drag = null; }); canvas.addEventListener("pointercancel", function () { drag = null; });
 canvas.addEventListener("wheel", function (e) { e.preventDefault(); view.dist = Math.max(14, Math.min(160, view.dist * (1 + (e.deltaY > 0 ? 1 : -1) * 0.08))); }, { passive: false });
 $("runs").addEventListener("change", load);
-load(); setInterval(load, POLL_S * 1000); requestAnimationFrame(draw);
+load(); setInterval(load, POLL_S * 1000); setInterval(pollRequests, REQ_POLL_MS); requestAnimationFrame(draw);
 })();
 </script>
 </body>

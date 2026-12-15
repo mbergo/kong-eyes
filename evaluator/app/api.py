@@ -159,7 +159,10 @@ def requests(limit: int = 100, route: str | None = None, result: str | None = No
         if PROMPT_CHARS > 0 and req.get("body_prefix"):
             prompt = passive.prompt_excerpt(req["body_prefix"], PROMPT_CHARS)
         c = g.get("consumer") or {}
-        out.append({"at_ms": g.get("started_at_ms"), "status": (g.get("response") or {}).get("status"), "result": labels.text(a["result"]), "stopped_by": labels.text(a["stopped_by"]),
+        # a guardrail in alert-only mode that raised a flag and let the request through
+        flagged = [{"guardrail": labels.text(str(v.get("guardrail"))), "rule": (v.get("evidence") or {}).get("question") if isinstance(v.get("evidence"), dict) else None}
+                   for v in (g.get("guardrails") or []) if isinstance(v, dict) and v.get("verdict") == "detect" and v.get("action") in (None, "none")]
+        out.append({"flagged": flagged if a["result"] == "served" else [], "at_ms": g.get("started_at_ms"), "status": (g.get("response") or {}).get("status"), "result": labels.text(a["result"]), "stopped_by": labels.text(a["stopped_by"]),
                     "total_ms": g.get("duration_ms"), "steps": labels.deep(a["steps"]), "route": (g.get("route") or {}).get("name"),
                     "caller": c.get("username") if isinstance(c, dict) else None, "prompt": prompt, "id": g.get("request_id"),
                     "decisions": [dict(d, label=labels.text(d["guardrail"])) for d in passive.decisions(g)]})
